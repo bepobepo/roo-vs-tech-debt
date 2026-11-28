@@ -655,6 +655,23 @@
   "credit": null,
   "owner": "June"
  },
+ "assets/img/og-preview.jpg": {
+  "class": "client-supplied",
+  "sources": [
+   {
+    "pack": "Title card image supplied by the project owner in chat, 2026-11-28 (June key art, arms crossed, with the game's title and start button)",
+    "url": null,
+    "licence": null,
+    "author": "June",
+    "files": [
+     "assets-src/client-img-title-card-screenshot_2026-11-28.webp"
+    ],
+    "note": "link-preview image: mouse cursor painted out, cropped to 1200x630 and re-encoded as JPEG"
+   }
+  ],
+  "modified": true,
+  "credit": null
+ },
  "assets/models/body-crowd-female.glb": {
   "class": "third-party",
   "modified": true,
