@@ -278,13 +278,6 @@
 
   // The isolated singing, sampled at 25 Hz after the tempo change. Both passes use this same take.
   var hookMouth = '000059850000588860000598600001888741003610154368877775488878888751000000365005755788778643677677668766686055665540005777776335664200';
-  function montageMouthAt(seconds) {
-    var start = seconds < 8.15686 ? 2.63962 : 8.15686;
-    var sample = (seconds - start) * 25;
-    if (sample < 0 || sample >= hookMouth.length - 1) return 0;
-    var i = Math.floor(sample), a = Number(hookMouth[i]), b = Number(hookMouth[i + 1]);
-    return (a + (b - a) * (sample - i)) / 9;
-  }
 
   // ---------------------------------------------------------------- 13. montage (cine, 32 s plus the player's choice)
   JG.beats.register({
@@ -316,17 +309,23 @@
       function songPosition() {
         return JG.audio.music.position ? JG.audio.music.position('montage') : null;
       }
-      function waitForSongCue(seconds) {
-        return w.until(function () {
-          var pos = songPosition();
-          // A silent run or accelerated playtest still reaches the next shot on the game clock.
-          if (pos === null || JG.loop.timeScale > 1) pos = JG.clock.t - songStart;
-          return pos >= seconds;
-        });
-      }
-      var mouth = w.scope.everyTick(function () {
+      function songTime() {
         var pos = songPosition();
-        roo.setMouth(pos === null ? 0 : montageMouthAt(pos));
+        // Silent play and accelerated playtests use the same scene clock for lyrics, jaw and camera.
+        return pos === null || JG.loop.timeScale > 1 ? JG.clock.t - songStart : pos;
+      }
+      var hideLyric = null;
+      var singing = w.scope.everyTick(function () {
+        var seconds = songTime(), takeStart = seconds < 8.15686 ? 2.63962 : 8.15686;
+        var sample = (seconds - takeStart) * 25;
+        if (sample < 0 || sample >= hookMouth.length - 1 || JG.audio.music.source('montage') !== 'file') {
+          roo.setMouth(0);
+          if (hideLyric) { hideLyric(); hideLyric = null; }
+          return;
+        }
+        if (!hideLyric) hideLyric = w.caption('ROO', T('montageLyric'));
+        var i = Math.floor(sample), a = Number(hookMouth[i]), b = Number(hookMouth[i + 1]);
+        roo.setMouth((a + (b - a) * (sample - i)) / 9);
       });
       S.ui('nowPlaying.show', T('nowPlaying'));
       w.mark('song');
@@ -335,10 +334,11 @@
       S.start(w, roo, 'grooveBob', { additive: true, speed: 87 / 120 });
       await w.cam('two-hours-later.close', 0.9, 'inOutSine');
       var instrumentalDownbeat = 20 * 60 / 87;
-      await waitForSongCue(instrumentalDownbeat);
+      await w.until(function () { return songTime() >= instrumentalDownbeat; });
       var offset = Math.max(0, (songPosition() || 0) - instrumentalDownbeat);
       music = w.music('montageInstrumental', { offset: offset, fade: 0.04, fadeIn: 0.04 });
-      mouth.cancel();
+      singing.cancel();
+      if (hideLyric) hideLyric();
       roo.setMouth(0);
       // The radar stays on the desk while the player decides. The instrumental loops for as long as they need.
       w.cut('desk-sit.monitor');

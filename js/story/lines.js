@@ -104,6 +104,7 @@
     skip: 'Hold Enter to skip',
     skipTouch: 'Hold to skip',
     nowPlaying: 'NOW PLAYING',
+    montageLyric: 'Tech debt tech debt, whachu gonna do, whachu gonna do when Roo comes for you',
     callerName: 'LAUREN',
     lettering: { ring: 'RING! RING!', thoom: 'THOOM!', ding: 'DING!', help: 'HELP!', waaah: 'WAAAH!', sniff: 'SNIFF', krassh: 'KRASSH!', paused: 'PAUSED',
       beep: 'BEEP!', glug: 'GLUG GLUG', brew: 'BRRRZZT!', ahh: 'AHHH...', bonk: 'BONK!' },

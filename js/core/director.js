@@ -281,6 +281,14 @@
       if (balloon) { balloon.stop(); balloon = null; }
       else call('ui.subtitles', function () { ui.subtitles.hide(); });
     }
+    // For words already recorded in a music track. The caller controls when the caption ends.
+    w.caption = function (speakerId, text) {
+      chk();
+      var tok = showSub({ speaker: speakerId, text: text });
+      function hide() { hideSub(tok); }
+      var off = scope.onCancel(hide);
+      return function () { off(); hide(); };
+    };
     function speaker(L, a) {
       if (a) return act(a);
       var id = SPEAKER_ACTOR[L.speaker] || (L.speaker === 'LAUREN' && JG.config.EXEC_IS_LAUREN ? 'exec' : null);
