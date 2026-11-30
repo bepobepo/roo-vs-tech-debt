@@ -230,7 +230,7 @@
     var root = new THREE.Group();
     root.name = 'set-office';
     var B = SK.builder(kit);
-    var WALL = 0xd8d2c4, CARPET = 0x6f7d8c, CEIL = 0xeeeeea, LIFT = 0xb09a6a, STEEL = 0xa9a9b0, MULL = 0x5b6475;
+    var WALL = 0xd8d2c4, CARPET = 0x6f7d8c, CEIL = 0xeeeeea, LIFT = 0x27394b, STEEL = 0xa9a9b0, MULL = 0x5b6475;
     var NOHULL = { hull: false }, NOCAM = { cam: false }, FABRIC = C.purple;
 
     // ---------------------------------------------------------------------------------------------- floor, walls, ceiling
@@ -245,7 +245,7 @@
     plane(21, 3.2, at(-10, 1.6, 10.5, PI / 2), WALL); plane(21, 3.2, at(10, 1.6, 10.5, -PI / 2), WALL);
     B.geo(new THREE.PlaneGeometry(20, 21.3).rotateX(PI / 2), at(0, 3.2, 10.65), CEIL, { hull: false });
     // lift portal trim and call buttons (inked boxes on the wall face)
-    B.box(-1.38, 0, 0, -1.2, 2.66, 0.07, STEEL); B.box(1.2, 0, 0, 1.38, 2.66, 0.07, STEEL); B.box(-1.38, 2.5, 0, 1.38, 2.66, 0.07, STEEL);
+    B.box(-1.38, 0, 0, -1.2, 2.66, 0.07, C.brass); B.box(1.2, 0, 0, 1.38, 2.66, 0.07, C.brass); B.box(-1.38, 2.5, 0, 1.38, 2.66, 0.07, C.brass);
     B.box(1.6, 1.0, 0, 1.78, 1.3, 0.04, 0x3a3f4a); B.box(1.65, 1.17, 0.04, 1.73, 1.25, 0.06, C.yellow, NOHULL);
     // skirting along the side walls
     B.box(-10, 0, 0, -9.94, 0.1, 21, 0x9a9488, NOHULL); B.box(9.94, 0, 0, 10, 0.1, 21, 0x9a9488, NOHULL);
@@ -264,10 +264,24 @@
     B.geo(new THREE.PlaneGeometry(0.1, 2.6), at(1.25, 1.3, -0.02, PI), STEEL, CAR);
     B.geo(new THREE.PlaneGeometry(2.6, 0.1), at(0, 2.55, -0.02, PI), STEEL, CAR);
     B.box(-1.3, -0.2, -2.4, 1.3, 0.004, 0, 0x8b7d62, { group: 'car' });
-    B.box(-1.2, 0.9, -2.36, 1.2, 0.95, -2.3, STEEL, { group: 'car' });                         // handrail
-    B.box(-1.26, 0.9, -2.3, -1.2, 0.95, -0.3, STEEL, { group: 'car' }); B.box(1.2, 0.9, -2.3, 1.26, 0.95, -0.3, STEEL, { group: 'car' });
-    B.box(0.95, 1.0, -0.12, 1.2, 1.5, -0.04, 0x3a3f4a, { group: 'car' });                      // panel by the doors
-    B.box(-1.25, 2.2, -2.39, 1.25, 2.3, -2.35, C.brass, { group: 'car', hull: false });
+    var gold = 0xe4c389;
+    // Repeat the lobby crown inside the car, with walnut panels on either side.
+    for (var ray = -3; ray <= 3; ray++) {
+      var rx = ray * 0.15;
+      B.box(rx - 0.03, 0.98, -2.397, rx + 0.03, 2.35 - Math.abs(ray) * 0.16, -2.38, gold, CAR);
+    }
+    [-0.98, 0.98].forEach(function (x) {
+      B.box(x - 0.23, 0.13, -2.397, x + 0.23, 2.45, -2.38, 0x79543d, CAR);
+      B.box(x - 0.06, 1.38, -2.37, x + 0.06, 2.12, -2.33, gold, CAR);
+      B.box(x - 0.045, 1.42, -2.33, x + 0.045, 2.08, -2.31, 0xfff3d0, CAR);
+    });
+    B.box(-1.2, 0.9, -2.36, 1.2, 0.95, -2.3, gold, CAR);
+    B.box(-1.26, 0.9, -2.3, -1.2, 0.95, -0.3, gold, CAR);
+    B.box(1.2, 0.9, -2.3, 1.26, 0.95, -0.3, gold, CAR);
+    B.box(0.95, 1.0, -0.12, 1.2, 1.5, -0.04, 0x3a3f4a, CAR);
+    [1.12, 1.24, 1.36].forEach(function (y) {
+      B.box(1.04, y, -0.13, 1.11, y + 0.055, -0.12, gold, CAR);
+    });
 
     // ---------------------------------------------------------------------------------------------- window wall
     B.box(-10, 0, 21, 10, 0.3, 21.25, MULL); B.box(-10, 2.8, 21, 10, 3.2, 21.25, MULL);
@@ -348,7 +362,7 @@
     if (meshes.lights) meshes.lights.material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.FrontSide });
 
     // ---------------------------------------------------------------------------------------------- lift doors
-    var doorMat = kit.mat.toon({ color: STEEL }), ink = kit.mat.ink();
+    var doorMat = kit.mat.toon({ color: 0xc2a77b }), ink = kit.mat.ink();
     function door(x) {
       var m = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.5, 0.06), doorMat);
       m.position.set(x, 1.25, -0.05);

@@ -140,7 +140,7 @@
       SK.signCell('hop', 'HOP ST', { w: 512, h: 128, roundel: 'left' }),
       SK.signCell('street', '56TH & DEBT', { w: 512, h: 96, bg: '#1F4FD8', fg: '#FFF8E7', border: 6 }),
       SK.signCell('hopBlade', 'HOP ST', { w: 512, h: 96, bg: '#1F4FD8', fg: '#FFF8E7', border: 6 }),
-      SK.signCell('f500', 'FORTUNE 500', { w: 1024, h: 128, brass: true, bg: '#3a3f4c' }),
+      SK.signCell('f500', 'Fortune 500 inc', { w: 768, h: 128, font: 'Inter, Arial, sans-serif', bg: '#243044', fg: '#fff1c5', border: 3 }),
       SK.signCell('bb1', "ONE MORE TRIGGER WON'T HURT.", { w: 1024, h: 384, bg: '#FFD21F', sub: '- every org, ever', border: 14 }),
       SK.signCell('bb2', 'NOW HIRING: ADMINS WHO READ THE RELEASE NOTES', { w: 1024, h: 384, bg: '#FFF8E7', sub: 'all three of them', border: 14 }),
       SK.signCell('bb3', 'SANDBOX REFRESH? IN THIS ECONOMY?', { w: 1024, h: 384, bg: '#E0218A', fg: '#FFF8E7', sub: 'Tech debt: the only thing that compounds daily', border: 14 }),
@@ -928,7 +928,7 @@
     B.box(56, 0, 14.6, 64, 6, 28, STONE, o);
     B.box(56, 0, 13, 58.5, 6, 14.6, STONE, o); B.box(61.5, 0, 13, 64, 6, 14.6, STONE, o);
     B.box(58.5, 2.6, 13, 61.5, 6, 14.6, STONE, o);
-    B.box(56, 4.6, 10, 64, 6, 13, STONE, o);                       // lintel over the recess (the lettering sits on it)
+    B.box(56, 4.6, 10, 64, 6, 13, STONE, o);                       // lintel over the recess
     B.box(49.9, 0, 9.9, 70.1, 0.45, 10.0, 0xa89f8c, o);
     B.box(50.6, 0.8, 9.92, 55.4, 4.2, 10.0, GLASS, o); B.box(64.6, 0.8, 9.92, 69.4, 4.2, 10.0, GLASS, o);
     B.box(49.8, 5.9, 9.8, 70.2, 6.3, 28.2, 0xa89f8c, o);           // podium cornice
@@ -941,11 +941,29 @@
     B.box(56, 4.45, 10, 64, 4.6, 10.15, C.brass, r);
     B.box(58.25, 0, 12.92, 58.5, 2.85, 13.0, C.brass, r); B.box(61.5, 0, 12.92, 61.75, 2.85, 13.0, C.brass, r);
     B.box(58.25, 2.6, 12.92, 61.75, 2.85, 13.0, C.brass, r);
-    B.box(58.6, 0.1, 14.5, 61.4, 2.5, 14.6, C.brassDark, Object.assign({ hull: false }, r));
-    B.box(59.5, 3.0, 12.94, 60.5, 3.35, 13.0, 0x111111, r);
-    B.box(59.6, 3.07, 12.92, 59.75, 3.28, 12.94, C.yellow, Object.assign({ hull: false }, r));
-    [56.15, 63.85].forEach(function (x) { B.box(x - 0.1, 2.6, 11.4, x + 0.1, 3.1, 11.8, C.yellow, r); });
-    B.quad(at, 'f500', [60, 5.3, 9.985], 7.4, 0.92, PI, { group: 'signsCity' });
+    var finish = { group: 'fB', hull: false }, navy = 0x27394b, gold = 0xe4c389;
+    // A stepped portal and paired opal sconces frame the open car.
+    [58.08, 61.92].forEach(function (x) {
+      B.box(x - 0.17, 0.02, 12.89, x + 0.17, 2.88, 13.0, navy, finish);
+      [-0.075, 0.075].forEach(function (offset) {
+        B.box(x + offset - 0.018, 0.02, 12.87, x + offset + 0.018, 2.88, 12.89, gold, finish);
+      });
+    });
+    [57.15, 62.85].forEach(function (x) {
+      B.box(x - 0.18, 1.36, 12.88, x + 0.18, 2.38, 13, navy, r);
+      B.box(x - 0.105, 1.45, 12.78, x + 0.105, 2.29, 12.88, gold, finish);
+      B.box(x - 0.08, 1.53, 12.75, x + 0.08, 2.21, 12.79, 0xfff3d0, finish);
+    });
+    B.box(58.5, 0.02, 14.50, 61.5, 2.6, 14.59, navy, finish);
+    // Champagne-metal rays form a stepped crown on the rear panel.
+    for (var ray = -3; ray <= 3; ray++) {
+      var rx = 60 + ray * 0.17;
+      B.box(rx - 0.035, 0.98, 14.47, rx + 0.035, 2.35 - Math.abs(ray) * 0.16, 14.50, gold, finish);
+    }
+    B.box(58.58, 0.90, 14.43, 61.42, 0.96, 14.51, gold, finish);
+    B.box(58.5, 0.021, 12.82, 61.5, 0.034, 13.14, gold, finish);
+    B.box(57.45, 2.91, 12.88, 62.55, 3.8, 13.0, C.brass, r);
+    B.quad(at, 'f500', [60, 3.355, 12.86], 5.0, 0.82, PI, { group: 'signsCity' });
     // tower above the podium: a glass curtain-wall shell with a crown (always visible)
     var t = B.building({ x0: 51, z0: 11, x1: 69, z1: 27, y0: 6.3, ground: 'none', floors: 22, style: 'glass', group: 'landmark', seed: 500, parapet: 1.2,
       setback: { inset: 3, floors: 2, parapet: 0.8 } });

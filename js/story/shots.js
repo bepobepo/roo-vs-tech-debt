@@ -53,6 +53,7 @@
     // ---------------------------------------------------------------- city / streetA, streetB
     'street-subway.stairs': { rel: 'streetA.stairsTop', pos: [1.5, 2.5, -1.9], look: [0, -1.4, 3.2], fov: 50 },
     'plaza-walk.exit': { rel: 'streetB.spawn', pos: [2.2, 1.7, 3.6], look: [0, -0.8, -2.8], fov: 48 },
+    'plaza-walk.arrival': { rel: 'streetB.spawn', pos: [0.35, 1.85, 5.7], look: [0, 2.52, 13.4], fov: 42 },
     'plaza-walk.doors': { rel: 'streetB.elevatorMark', pos: [0.8, 1.65, 5.4], look: [0, 1.35, 0], fov: 44 },
 
     // ---------------------------------------------------------------- subway

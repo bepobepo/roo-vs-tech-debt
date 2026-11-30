@@ -92,7 +92,7 @@
     },
     needs: {
       markers: ['streetB.subwayExit', 'streetB.spawn', 'streetB.elevatorMark', 'streetB.barkBaby'], zones: ['streetB.elevator'], paths: ['streetB.subwayUp'],
-      lines: ['bark_npc_heybaby'], anims: ['roo.idle', 'roo.walk'], sfx: ['step_hard', 'door_slide'], shots: ['plaza-walk.exit', 'plaza-walk.doors']
+      lines: ['bark_npc_heybaby'], anims: ['roo.idle', 'roo.walk'], sfx: ['step_hard', 'door_slide'], shots: ['plaza-walk.exit', 'plaza-walk.arrival', 'plaza-walk.doors']
     },
     play: async function (w) {
       var S = K(), roo = w.actor('roo');
@@ -120,6 +120,8 @@
       // the scripted 3 s climb out of the subway
       await w.moveTo(roo, 'streetB.subwayUp', { speed: 1.4 });
       w.mark('climbed');
+      w.cut('plaza-walk.arrival');
+      await w.wait(1.55);
       await w.roam({ actor: 'roo', goal: { zone: 'streetB.elevator' } });
       // auto-walk to the mark before the doors move
       await w.moveTo(roo, 'streetB.elevatorMark', { speed: 1.4, face: true });
