@@ -17,6 +17,11 @@
  *   speechBalloon.show(text, headAnchor, sec, keepClearAnchor?)  dialogue that follows its speaker
  *   callerCard.show({name, level}) / hide()         comic inset, generic "L" avatar, jagged "RING! RING!" while level > 0
  *   nowPlaying.show(text) / hide()
+ *   takeover(id | null)                             a mini-game has the screen (director w.takeover): the root gets
+ *                                                   .takeover-on and data-takeover=id, which hide the story HUD (dock,
+ *                                                   skip chip, corner boxes, caller card, letters, beacon, card, mute
+ *                                                   button; M still mutes); the
+ *                                                   mini-game mounts its own overlay. reset() clears it
  * Parts 2-4 (touch.js, title-end.js, radar.js) add the joystick, mute and notices; title, loading, end and credits;
  * and radar. They share JG.ui._ (helpers and hooks: build, update, reset, mode, layout).
  *
@@ -207,6 +212,9 @@
     '.jg-ui[data-ui-layout=portrait] .jg-skip{right:calc(70px + var(--sar));bottom:calc(16px + var(--sab))}',
     '.jg-ui[data-ui-layout=wide] .jg-skip{right:calc(14px + var(--sar));bottom:calc(14px + var(--sab))}',
     '.jg-ui[data-ui-layout=narrow] .jg-skip{right:calc(70px + var(--sar));bottom:calc(16px + var(--sab))}',
+    // a mini-game has the screen (ui.takeover): the story HUD steps aside
+    '.jg-ui.takeover-on .jg-dock,.jg-ui.takeover-on .jg-skip,.jg-ui.takeover-on .jg-tl,.jg-ui.takeover-on .jg-tr,.jg-ui.takeover-on .jg-caller,',
+    '.jg-ui.takeover-on .jg-lets,.jg-ui.takeover-on .jg-beacon,.jg-ui.takeover-on .jg-card,.jg-ui.takeover-on .jg-mute{visibility:hidden}',
     // keyframes
     '@keyframes jg-pop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.05);opacity:1}100%{transform:scale(1)}}',
     '@keyframes jg-drop{0%{transform:translateY(-10px);opacity:0}100%{transform:none;opacity:1}}',
@@ -547,6 +555,7 @@
     letters.forEach(function (L) { L.e.remove(); }); letters = [];
     fade.a = fade.to = fade.from = 0; fade.sec = 0; fade.shown = -1; el.fade.style.opacity = 0;
     trans.a = trans.to = trans.from = 0; trans.sec = 0; trans.shown = -1; el.trans.style.opacity = 0;
+    ui.takeover(null);
     H.hooks.reset.forEach(function (fn) { safe('ui reset', function () { fn(keep); }); });
     if (keep) return;
     ui.letterbox.set(false);
@@ -558,6 +567,12 @@
     dom();
     el.ui.setAttribute('data-input', m);
     H.hooks.mode.forEach(function (fn) { safe('ui mode', function () { fn(m); }); });
+  };
+
+  ui.takeover = function (id) {
+    dom();
+    if (id) { el.ui.classList.add('takeover-on'); el.ui.setAttribute('data-takeover', String(id)); }
+    else { el.ui.classList.remove('takeover-on'); el.ui.removeAttribute('data-takeover'); }
   };
 
   ui.stagePanel = function (on) {

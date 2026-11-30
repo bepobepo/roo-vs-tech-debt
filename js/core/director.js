@@ -8,27 +8,47 @@
  *
  *   start(id?)   goto(id) -> bool   next()   skip() -> true | false   update(dt)   setAuto(false|true|'y-first')
  *   log (beat ids in entry order)   voLog (VO ids in first-play order per say/sayLoop)   marks   flags   state
- *   snapshot() -> {beat, phase, entry, mark, prompt, station, subtitle, objective, t, flags}   (station: an optional
- *                station's prompt in w.roam, else null; st.prompt is only ever the goal's or a choice's)
+ *   snapshot() -> {beat, phase, entry, mark, prompt, station, offer, takeover, subtitle, objective, t, flags}
+ *                (station: an optional station's prompt in w.roam, else null; st.prompt is only ever the goal's or a
+ *                choice's; offer: [text] while a w.offer chip shows, else null; takeover: the id of a running
+ *                w.takeover, else null)
  *
- * Skip (G-cine): only 'cine' beats with skippable: true. Hold Enter 0.5 s (or the hold-chip, gamepad B/Start, or
+ * Skip (G-cine): only 'cine' beats with skippable: true, and never while a w.takeover runs (the skip chip is hidden
+ * then and hold-Enter does nothing). Hold Enter 0.5 s (or the hold-chip, gamepad B/Start, or
  * __game.skip()). It lands on beat.skipTo || the next beat, entered as 'jump'. A skip during setup is ignored. A skip
  * while a w.transition covers the screen is applied at once: the cover is cancelled with the beat's scope and the
  * target is entered from its canonical stage (which resets the cover), so every skip lands within a frame.
  * Flags (w.flags) are cleared on every 'jump' entry and at the start of a run, so a jump equals a cold start.
  * stage.freeze: on a 'flow' entry the previous frame is kept (see enter()); rendering stops at once.
- * Watchdog: cine beats only, 2.5 x est + the durations of needs.lines; on expiry it logs an error and advances.
+ * Watchdog: cine beats only, 2.5 x est + the durations of needs.lines; on expiry it logs an error and advances. Time
+ * with st.prompt set (the player is choosing) or st.takeover set (the player is in a mini-game) does not count.
+ * Context restore (WebGL): the current beat is re-entered as a 'jump', except while a w.takeover runs: rendering is
+ * off then, so the re-entry is deferred to the next beat entry, which builds its stage anyway (the takeover's beat
+ * is not replayed under the player).
  * Card beats: rendering stops 2 s after entry (title and end cards) and restarts on the next beat.
  * Errors: a non-Cancel error from play() is logged to JG.errors (__game.state().errors) and the story advances.
  *
  * Auto mode (__JG_BOOT.auto, #auto, __game.auto): w.roam autopilots to the goal zone and presses its action (its
- * optional stations never show or run); w.choose presses X (with 'y-first', Y once first); the title stub presses
- * start. Cinematics are never skipped by auto. */
+ * optional stations never show or run); w.choose presses X (with 'y-first', Y once first); w.offer never shows and
+ * never resolves; the title stub presses start. Cinematics are never skipped by auto.
+ *
+ * w.offer({action = 'y', text, pulse = true}) -> Promise<action>: an optional chip that never blocks the beat (race it
+ *   against the beat's own wait with w.race). Shows one chip through ui.prompt (pulsing unless pulse is false), arms
+ *   input, sets st.offer = [text] (never st.prompt), and resolves with the action when the player presses it (sound
+ *   ui_confirm). Inert in auto mode (no chip, no listener; switching auto on hides it). Hidden on settle or cancel.
+ * w.takeover({id, mode = id}, fn(w2)) -> Promise<fn's value | 'error'>: hands the screen to a mini-game. fn runs in a
+ *   child scope with its own w2. While it runs: st.takeover = id, input mode `mode` (no joystick), virtual move
+ *   cleared, ui.takeover(id) hides the story HUD, the skip chip is hidden, skip / hold-Enter / __game.skip() do
+ *   nothing and the cine watchdog is paused. Marks 'takeover:<id>' and 'takeover-end:<id>'. On end, error or cancel:
+ *   st.takeover null, the previous input mode back, virtual move cleared, rendering on (JG.loop.setRendering(true)),
+ *   ui.takeover(null), the skip chip back on a skippable cine beat. A non-Cancel error from fn is logged
+ *   (JG.error) and the promise resolves 'error', so the beat carries on. */
 (function () {
   'use strict';
   var JG = window.JG;
   var cur = null, lastSkipP = -1;
-  var st = { beat: null, phase: 'loading', entry: null, mark: null, prompt: null, station: null, subtitle: null, objective: null, covered: false };
+  var st = { beat: null, phase: 'loading', entry: null, mark: null, prompt: null, station: null, offer: null, takeover: null, subtitle: null, objective: null, covered: false };
+  var offerSeq = 0, offerOwner = 0; // the w.offer that owns st.offer
 
   var dir = JG.director = {
     log: [], voLog: [], marks: [], flags: {}, auto: false, autoState: {}, state: st,
@@ -39,7 +59,11 @@
       if (!dir._listening) {
         dir._listening = true;
         JG.input.on('press', function (a) { if (a === 'skip') dir.skip(); });
-        JG.on('context-restored', function () { if (cur) enter(cur.id, 'jump'); });
+        JG.on('context-restored', function () {
+          if (!cur) return;
+          if (st.takeover) return; // never replay the beat under a running mini-game; the next beat entry rebuilds the stage
+          enter(cur.id, 'jump');
+        });
       }
       enter(id || order[0], id && id !== order[0] ? 'jump' : 'flow');
     },
@@ -54,6 +78,7 @@
       var d = cur.def;
       if (d.kind !== 'cine' || !d.skippable) return false;
       if (st.phase !== 'play') return false; // ignored during setup (G-cine)
+      if (st.takeover) return false;         // a mini-game has the screen: hold-Enter and the chip do nothing
       doSkip(); // also under a w.transition cover: enter() cancels the cover and rebuilds the target's canonical stage
       return true;
     },
@@ -63,12 +88,13 @@
       if (!cur) return;
       var d = cur.def;
       if (d.kind === 'cine' && d.skippable && JG.ui && JG.ui.skip) {
-        var p = JG.input.skipHold();
+        var p = st.takeover ? 0 : JG.input.skipHold();
         if (p !== lastSkipP) { lastSkipP = p; try { JG.ui.skip.setProgress(p); } catch (e) { JG.error('ui.skip', e); } }
       }
     },
     snapshot: function () {
-      return { beat: st.beat, phase: st.phase, entry: st.entry, mark: st.mark, prompt: st.prompt, station: st.station, subtitle: st.subtitle,
+      return { beat: st.beat, phase: st.phase, entry: st.entry, mark: st.mark, prompt: st.prompt, station: st.station,
+        offer: st.offer ? st.offer.slice() : null, takeover: st.takeover, subtitle: st.subtitle,
         objective: st.objective, covered: st.covered, t: +JG.clock.t.toFixed(3), flags: JSON.parse(JSON.stringify(dir.flags)) };
     }
   };
@@ -102,7 +128,7 @@
     var scope = new JG.Scope(null, 'beat:' + id);
     var c = cur = { id: id, def: def, scope: scope, kind: kind, t0: JG.clock.t };
     dir.log.push(id);
-    st.beat = id; st.entry = kind; st.mark = null; st.prompt = null; st.station = null; st.subtitle = null; st.objective = null; st.covered = false;
+    st.beat = id; st.entry = kind; st.mark = null; st.prompt = null; st.station = null; st.offer = null; st.takeover = null; st.subtitle = null; st.objective = null; st.covered = false;
     lastSkipP = -1;
     setPhase('setup');
     // stage.freeze (the tagline): entered by flow, the previous beat's last frame stays as it is (no actor reset, no
@@ -121,8 +147,8 @@
       ((def.needs && def.needs.lines) || []).forEach(function (l) { limit += voDuration(l); });
       var scriptedTime = 0;
       scope.everyTick(function (dt) {
-        // A cine can hand control to the player. The time they spend choosing has no story deadline.
-        if (st.prompt) return;
+        // A cine can hand control to the player. The time they spend choosing, or playing a mini-game, has no story deadline.
+        if (st.prompt || st.takeover) return;
         scriptedTime += dt;
         if (scriptedTime < limit) return;
         JG.error('watchdog', 'beat "' + id + '" ran past ' + limit.toFixed(1) + ' s of game time; advancing');
@@ -680,6 +706,68 @@
           }
         });
         return function () { settled = true; off(); tk.cancel(); call('prompt.hide', function () { h.hide(); }); st.prompt = null; JG.input.setMode('cine'); };
+      });
+    };
+    w.offer = function (o) {
+      chk(); o = o || {};
+      var action = o.action || 'y', text = o.text == null ? '' : String(o.text), me = ++offerSeq;
+      return scope.promise(function (res) {
+        var h = null, off = null, settled = false;
+        function show() {
+          if (h) return;
+          h = Object.assign({ hide: function () {}, pulse: function () {} },
+            call('ui.prompt', function () { return ui.prompt.show({ options: [{ action: action, text: text, primary: true }] }); }) || {});
+          if (o.pulse !== false) call('offer.pulse', function () { h.pulse(action); });
+          JG.input.arm();
+          st.offer = [text]; offerOwner = me;
+          off = JG.input.on('press', function (a) {
+            if (settled || dir.auto || a !== action) return;
+            settled = true;
+            sfx('ui_confirm');
+            res(action);
+          });
+        }
+        function hide() {
+          if (off) { off(); off = null; }
+          if (h) { var hh = h; h = null; call('offer.hide', function () { hh.hide(); }); }
+          if (offerOwner === me) { st.offer = null; offerOwner = 0; }
+        }
+        if (!dir.auto) show();
+        // auto mode never sees the offer; turning auto on while it shows takes it away (it then never resolves)
+        var tk = clock.everyTick(function () { if (dir.auto && h) hide(); });
+        return function () { settled = true; tk.cancel(); hide(); };
+      });
+    };
+    w.takeover = function (o, fn) {
+      chk(); o = o || {};
+      var id = String(o.id || 'takeover'), mode = o.mode || id;
+      var kid = scope.child('takeover:' + id), prevMode = JG.input.mode, restored = false;
+      function restore() {
+        if (restored) return;
+        restored = true;
+        if (st.takeover === id) st.takeover = null;
+        call('takeover.input', function () { JG.input.setVirtualMove(null); JG.input.setMode(prevMode); });
+        if (JG.loop) JG.loop.setRendering(true);
+        call('ui.takeover', function () { if (ui.takeover) ui.takeover(null); });
+        if (cur === c && !scope.cancelled && beat.kind === 'cine' && beat.skippable && ui.skip) call('ui.skip', function () { ui.skip.show(); });
+      }
+      st.takeover = id;
+      JG.input.setVirtualMove(null);
+      JG.input.setMode(mode);
+      call('ui.takeover', function () { if (ui.takeover) ui.takeover(id); if (ui.skip) ui.skip.hide(); });
+      w.mark('takeover:' + id);
+      var offCancel = scope.onCancel(restore);
+      return Promise.resolve().then(function () { kid.check(); return fn(makeW(c, kid)); }).then(function (v) {
+        kid.cancel('takeover end'); offCancel(); restore();
+        scope.check();
+        w.mark('takeover-end:' + id);
+        return v;
+      }, function (e) {
+        kid.cancel('takeover'); offCancel(); restore();
+        scope.check(); // the beat was left (goto, skip elsewhere): propagate its Cancel
+        JG.error('takeover ' + id, e);
+        w.mark('takeover-end:' + id);
+        return 'error';
       });
     };
     function pickAuto(options) {

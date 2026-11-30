@@ -672,6 +672,13 @@
   "modified": true,
   "credit": null
  },
+ "assets/img/roo-brawl.webp": {
+  "class": "first-party",
+  "sources": [],
+  "modified": false,
+  "credit": null,
+  "tool": "tools/brawl-sprites.mjs (renders the game's own Roo, site/js/characters/roo.js, in Chrome via dev/brawl/bake.html; poses from dev/brawl/clips-brawl.js and the CC0 Quaternius UAL1 clips Punch_Jab, Punch_Cross, Hit_Chest, Walk_Loop)"
+ },
  "assets/models/body-crowd-female.glb": {
   "class": "third-party",
   "modified": true,

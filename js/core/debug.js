@@ -10,8 +10,9 @@
  *   auto(mode), pause(b), step(nTicks) -> Promise, waitFor(beatId, ms) -> Promise<bool>, mute(b),
  *   contract() -> {missing, stubHits}, log, assets() -> {glb: {name: {bytes, triangles}}, clips, unresolvedTracks,
  *   ledgerMissing}, voLog, marks }
- * state() = {beat, phase, entry, mark, scene, sceneState, cast, t, flags, player, prompt, station, subtitle, objective, camera,
- *   fps, drawCalls, tris, quality, audio, errors, timeScale, auto}. */
+ * state() = {beat, phase, entry, mark, scene, sceneState, cast, t, flags, player, prompt, station, offer, takeover, subtitle,
+ *   objective, camera, fps, drawCalls, tris, quality, audio, errors, timeScale, auto, layout, rendering, brawl}
+ *   (brawl: JG.brawl.state() while ORG-LAND BRAWL runs, else null; rendering: JG.loop.rendering). */
 (function () {
   'use strict';
   var JG = window.JG;
@@ -105,6 +106,9 @@
     return out;
   }
 
+  function brawlState() {
+    try { return JG.brawl && JG.brawl.state ? JG.brawl.state() : null; } catch (e) { return { error: String(e && e.message || e) }; }
+  }
   function state() {
     var s = JG.director.snapshot(), w = JG.world.snapshot(), loop = JG.loop, p = JG.player && JG.player.active && JG.player.position();
     var audio = null;
@@ -114,7 +118,7 @@
       player: p ? { pos: [r3(p.x), r3(p.y), r3(p.z)], inBounds: JG.player.inBounds(p.x, p.z) } : null,
       camera: JG.camera.state(), fps: loop.info.fps, drawCalls: loop.info.calls, tris: loop.info.tris, ticks: loop.info.ticks,
       quality: loop.quality, audio: audio, errors: JG.errors.slice(), timeScale: loop.timeScale, auto: JG.director.auto,
-      layout: loop.stageRect()
+      layout: loop.stageRect(), rendering: !!loop.rendering, brawl: brawlState()
     });
   }
 

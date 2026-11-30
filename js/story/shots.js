@@ -141,6 +141,9 @@
     'montage.bob': { rel: 'office.chair', pos: [-1.9, 1.4, 0.9], look: [0, 1.15, 0], fov: 40, fit: ['roo.head'] },
     // The earcup and cape frame the left edge. His muzzle stays outside the monitor bezel as he types.
     'montage.shoulder': { rel: 'office.chair', pos: [-0.67, 1.44, -0.73], look: [-0.06, 1.12, 0.74], fov: 26 },
+    // ORG-LAND BRAWL join: past his head to square on the lit screen (centre [0, 1.08, 0.825]), the whole monitor in
+    // frame with a margin, so the mini-game's overlay monitor can grow out of it (brawl-ui.js projects its box)
+    'montage.join': { rel: 'office.chair', pos: [0, 1.1, 0.2], look: [0, 1.08, 0.825], fov: 56 },
     'two-hours-later.wide': { rel: 'office.chair', pos: [-2.2, 1.8, -2.6], look: [0, 1.0, 1.0], fov: 44 },
     'two-hours-later.close': { rel: 'office.chair', pos: [-0.9, 1.55, 1.0], look: [0, 1.4, 0], fov: 36, fit: ['roo.head', 'roo.chest'] },
     'all-clear.monitor': { rel: 'office.chair', pos: [-0.45, 1.5, -0.4], look: [0, 1.05, 1.1], fov: 36 },

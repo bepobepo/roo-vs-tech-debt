@@ -2,12 +2,16 @@
  * mapped to actions 'x', 'y', 'skip' (hold), 'start', 'mute'. Classic script; touches the DOM only in init().
  *
  *   init(root)  poll()  update(dt)  move: {x, y}  isDown(action)  on('press'|'release', fn(action, source)) -> off
+ *   on('key', fn(code, down, info)) -> off   every keydown and keyup outside text fields, before any mapping:
+ *                                 code is e.code ('KeyJ', 'Escape', 'ArrowLeft'...), down true/false, info = {key
+ *                                 (e.key lower-cased), repeat}. For mini-games that read keys the contract's
+ *                                 actions do not name (J, K, Esc); it never presses an action itself
  *   inject(action, source?) -> true if delivered     the single press path: keys, chips, gamepad and tests all use it
  *   setVirtualMove(x, y | null)   touch joystick or __game.move; overrides keys while set
  *   setSkipHold(on, source)       the UI hold-chip (pointer down/up); Enter does the same from the keyboard
  *   skipHold() -> 0..1            hold progress for the skip chip
  *   arm(sec = 0.3)                x/y presses are ignored until sec of game time have passed (called when a prompt shows)
- *   setMode('roam'|'cine'|'choice'|'ui')   mode    lastSource    idleSeconds    clear()
+ *   setMode('roam'|'cine'|'choice'|'ui'|any mini-game id, e.g. 'brawl')   mode    lastSource    idleSeconds    clear()
  *
  * inject('start') calls JG.audio.unlock() synchronously before delivering the press, so a keyboard or gamepad start
  * unlocks audio inside its own gesture just as the title click does.
@@ -22,7 +26,7 @@
   var MOVE = { KeyW: [0, 1], ArrowUp: [0, 1], KeyS: [0, -1], ArrowDown: [0, -1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
   var PREVENT = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1 };
 
-  var keys = {}, down = {}, listeners = { press: [], release: [] };
+  var keys = {}, down = {}, listeners = { press: [], release: [], key: [] };
   var virtual = null, padMove = { x: 0, y: 0 }, padDisabled = false, padPrev = {};
   var armUntil = -1, enterAt = 0, enterFired = false, chipHoldAt = 0;
 
@@ -126,6 +130,11 @@
   function emit(type, action, source) {
     listeners[type].slice().forEach(function (fn) { try { fn(action, source); } catch (e) { JG.error('input.' + type, e); } });
   }
+  function emitKey(e, isDown) {
+    if (!listeners.key.length) return;
+    var info = { key: String(e.key || '').toLowerCase(), repeat: !!e.repeat };
+    listeners.key.slice().forEach(function (fn) { try { fn(e.code || '', isDown, info); } catch (err) { JG.error('input.key', err); } });
+  }
   function isPressed(pad, i) { var b = pad.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
   function padButton(pad, i, action) {
     var p = isPressed(pad, i);
@@ -140,6 +149,7 @@
     if (PREVENT[e.code]) e.preventDefault();
     input.lastSource = 'keyboard';
     input.idleSeconds = 0;
+    emitKey(e, true);
     if (MOVE[e.code]) { keys[e.code] = true; return; }
     if (e.repeat) return;
     var k = (e.key || '').toLowerCase();
@@ -152,6 +162,7 @@
     }
   }
   function onKeyUp(e) {
+    if (!editable(e.target)) emitKey(e, false);
     if (MOVE[e.code]) { keys[e.code] = false; return; }
     var k = (e.key || '').toLowerCase();
     if (k === 'x' || e.code === 'KeyX') { down.x = false; emit('release', 'x', 'keyboard'); }

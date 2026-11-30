@@ -60,7 +60,9 @@
       'wail', 'swish', 'pat', 'chair', 'key', 'key_enter', 'hp_on', 'hp_off', 'time_tick', 'tick', 'allclear',
       'ting', 'sting_hero', 'sting_end',
       // office-walk's stations (2026-11-25)
-      'scan_sweep', 'scan_beep', 'glug', 'brew', 'sip'],
+      'scan_sweep', 'scan_beep', 'glug', 'brew', 'sip',
+      // ORG-LAND BRAWL, the montage's optional monitor mini-game (2026-11-30)
+      'brawl_hit', 'brawl_pop', 'brawl_hurt'],
     loops: ['ringtone', 'sob', 'fallwind'],
     ambience: ['roof', 'street', 'subway', 'elevator', 'office'],
     music: ['theme', 'elevator', 'montage', 'montageInstrumental', 'intro', 'ending'],
@@ -78,7 +80,7 @@
     sceneState: {
       city: { area: ['roof', 'streetA', 'streetB'], time: ['day'], elevatorDoors: ['open', 'closed'] },
       subway: { lady: ['plain', 'knitting'], motion: ['moving', 'stopped'] },
-      office: { floor: [1, 56], doors: ['open', 'closed'], mood: ['before', 'after'], monitor: ['off', 'newtab', 'typing', 'loading', 'before', 'after'],
+      office: { floor: [1, 56], doors: ['open', 'closed'], mood: ['before', 'after'], monitor: ['off', 'newtab', 'typing', 'loading', 'before', 'after', 'video'],
         window: ['intact', 'broken'], light: ['day', 'dusk'] }
     },
     // markers {pos, yaw}, zones and paths each scene must provide (first proposal, from the beat table)

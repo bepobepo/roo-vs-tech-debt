@@ -123,7 +123,8 @@
     pulseSec: 15,            // choice: X pulses after 15 s
     armSec: 0.3,             // presses arm 300 ms after a prompt shows
     skipHoldSec: 0.5,        // hold Enter 0.5 s
-    walkSpeed: 2.2, runSpeed: 4.0
+    walkSpeed: 2.2, runSpeed: 4.0,
+    brawlCap: 540            // ORG-LAND BRAWL: game-clock seconds until "JUNE STEPS IN" ends the run (9:00; tests shorten it)
   }, JG.config || {});
 
   // ---------- asset manifest (names are JG.assets names; boot loads them all before the director starts) ----------
@@ -142,7 +143,8 @@
     replay: 'Play again',
     credits: 'Credits',
     prompts: { jump: 'Press X to jump', calm: 'Push X to calm down', getOn: 'Press Y to get on with it', sit: 'Push X to sit down', keepPlaying: 'Push X to continue playing',
-      scan: 'Push Y to scan your face', drink: 'Push Y for a drink', coffee: 'Push Y to make a coffee', window: 'Push Y to check the windows', fix: 'Let June identify and fix' },
+      scan: 'Push Y to scan your face', drink: 'Push Y for a drink', coffee: 'Push Y to make a coffee', window: 'Push Y to check the windows', fix: 'Let June identify and fix',
+      join: 'Push Y to join the fight' },
     objectives: {
       'rooftop-walk': 'Get to the edge of the roof',
       'street-subway': 'Take the subway',
@@ -167,7 +169,30 @@
     speakers: { ROO: 'ROO', LAUREN: 'LAUREN', OPS: 'OPS LEAD', EXEC: 'EXEC', BRENDA: 'BRENDA', GARY: 'GARY', SCANNER: 'SCANNER' },
     scanner: { idle: 'LOOK HERE', sign: 'FACE ID', scanning: 'SCANNING...', name: 'ROO', clearance: 'CLEARANCE: ALL OF IT', again: 'STILL ROO', againSub: 'STILL ALL OF IT' },
     coffee: { firmware: 'UPDATING FIRMWARE', step: '{n} OF 47', brewing: 'BREWING...' },
-    sideQuests: { title: 'Side quests', short: 'SIDE QUESTS', coffee: 'Grab a coffee', cooler: 'Water-cooler gossip', scanner: 'Scan your face', window: 'Check the windows' }
+    sideQuests: { title: 'Side quests', short: 'SIDE QUESTS', coffee: 'Grab a coffee', cooler: 'Water-cooler gossip', scanner: 'Scan your face', window: 'Check the windows' },
+    // ORG-LAND BRAWL, the optional mini-game on Roo's monitor during the montage (2026-11-30; DESIGN.md section 4).
+    // Names only on the monsters (no joke captions). Used verbatim (no CSS text-transform).
+    brawl: {
+      title: 'ORG-LAND BRAWL', sign: 'ORG-LAND', subtitle: 'ROO VS. THE MESS IN YOUR ORG', start: 'PRESS J TO START', startTouch: 'TAP JAB TO START',
+      keys: { move: 'MOVE', jab: 'JAB', kick: 'KICK', quit: 'QUIT', mute: 'SOUND' },
+      caps: { move: 'ARROWS / WASD', jab: 'J', kick: 'K', quit: 'ESC' },
+      howKeys: 'ARROWS OR WASD: MOVE   J: JAB   K: KICK   ESC: QUIT',
+      hintCombo: 'JAB, JAB, JAB = COMBO', hintKick: 'KICK SENDS THEM FLYING', hintGuard: 'KICK BREAKS THE SHIELD', newMonster: 'NEW:',
+      hud: { roo: 'ROO', hours: 'HOURS SAVED' }, go: 'GO', stage: 'STAGE {n}',
+      stages: { gate: 'ORG-LAND GATE', gardens: 'FIELD GARDENS', falls: 'AUTOMATION FALLS', core: 'LEGACY CORE' },
+      stageClear: 'STAGE CLEAR', bossWarn: 'HERE COMES TECHNICAL DEBT', bossPhase2: 'SCOPE CREEP!', bossPhase3: 'CORE EXPOSED!',
+      breakTitle: 'COFFEE BREAK', breakSub: 'Back in a sip.', assist: 'JUNE ASSIST', sweep: 'JUNE STEPS IN',
+      pauseTitle: 'PAUSED', pauseResume: 'KEEP PLAYING', pauseQuit: 'QUIT', pauseKeys: 'J: KEEP PLAYING   ESC: QUIT',
+      hits: ['POW!', 'BAM!', 'WHAM!'], block: 'NOPE!',
+      winTitle: 'ORG CLEANED UP!', winTitleAssist: 'JUNE FINISHED THE JOB', winHours: 'HOURS SAVED', winMonsters: 'MONSTERS CLEANED UP',
+      winBreaks: 'COFFEE BREAKS', winTime: 'TIME',
+      rank1: 'INTERN WITH A BROOM', rank2: 'SOLID ADMIN', rank3: 'ORG WHISPERER',
+      winHandoff: 'In the real org, June does the punching. Back to the desk.',
+      winContinue: 'PRESS J TO GET BACK TO WORK', winContinueTouch: 'TAP TO GET BACK TO WORK',
+      monsters: { oldFields: 'Old Fields', unusedAuto: 'Unused Automations', messyReports: 'Messy Reports', missingAuto: 'Missing Automations',
+        dupRecords: 'Duplicate Records', shadowSheets: 'Shadow Spreadsheets', slowProc: 'Slow Processes', redTape: 'Red Tape',
+        ghostUsers: 'Ghost Users', quickFix: 'Quick Fixes', techDebt: 'Technical Debt' }
+    }
   };
   function dig(obj, path) {
     var parts = String(path).split('.');

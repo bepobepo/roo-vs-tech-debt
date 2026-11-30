@@ -522,6 +522,26 @@
       env: function (t) { var x = t / 0.4; return x >= 1 ? 0 : Math.sin(Math.PI * x) * (0.7 + 0.3 * Math.sin(TAU * 18 * t)); } });
   } };
 
+  // ---------- ORG-LAND BRAWL, the optional monitor mini-game in the montage (2026-11-30) ----------
+  // a punch landing: a sharp band-passed crack, a low body thump and a short pitch-dropping sine, lightly driven
+  SFX.brawl_hit = { dur: 0.16, peak: 0.6, make: function (o, sr, rng) {
+    noise(o, sr, 0, 0.002, { rng: rng, type: 'bp', f: 1100, q: 1.1, gain: 1.1, a: 0.001, tau: 0.018 });
+    noise(o, sr, 0.001, 0.003, { rng: rng, type: 'lp', f: 420, q: 0.8, gain: 1.3, a: 0.002, tau: 0.035 });
+    tone(o, sr, 0, 0.01, { f: 190, f1: 80, slide: 0.07, gain: 0.6, a: 0.002, tau: 0.04 });
+    softclip(o, 1.4);
+  } };
+  // a monster knocked out: a cartoon "pop" (sine falling 520 -> 140 Hz), an airy puff and a small bell on G6
+  SFX.brawl_pop = { dur: 0.3, peak: 0.5, make: function (o, sr, rng) {
+    tone(o, sr, 0, 0.12, { f: 520, f1: 140, slide: 0.16, gain: 0.55, a: 0.003, d: 0.06, s: 0.7, r: 0.06 });
+    noise(o, sr, 0, 0.004, { rng: rng, type: 'hp', f: 2500, q: 0.7, gain: 0.45, a: 0.002, tau: 0.02 });
+    tone(o, sr, 0.05, 0.01, { f: 1568, partials: [[1, 1, 1], [2.01, 0.2, 0.5]], gain: 0.22, a: 0.002, tau: 0.07 });
+  } };
+  // Roo takes a hit: a short falling square "bwomp" (330 -> 165 Hz) under a 1.4 kHz low-pass, with a soft thump
+  SFX.brawl_hurt = { dur: 0.22, peak: 0.5, make: function (o, sr, rng) {
+    tone(o, sr, 0, 0.13, { f: 330, f1: 165, slide: 0.15, wave: 'square', gain: 0.35, a: 0.004, d: 0.05, s: 0.7, r: 0.06, lp: { f: 1400, q: 0.7 } });
+    noise(o, sr, 0, 0.003, { rng: rng, type: 'lp', f: 500, q: 0.8, gain: 0.9, a: 0.002, tau: 0.03 });
+  } };
+
   // ---------- stings ----------
   function brass(o, sr, t0, dur, n, g, pan) {
     tone(o, sr, t0, dur, { f: n, wave: 'saw', uni: [-7, 0, 6], gain: g, a: 0.03, d: 0.15, s: 0.75, r: 0.12,

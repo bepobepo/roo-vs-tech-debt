@@ -290,7 +290,7 @@
     needs: {
       markers: ['office.chair'].concat(TYPIST_MARKERS), lines: ['roo_few_minutes'], props: ['headphones'],
       anims: ['roo.seatedIdle', 'roo.headphonesOn', 'roo.seatedType', 'roo.grooveBob'],
-      sfx: ['hp_on'], shots: ['montage.bob', 'two-hours-later.close', 'desk-sit.monitor', 'montage.shoulder']
+      sfx: ['hp_on'], shots: ['montage.bob', 'two-hours-later.close', 'desk-sit.monitor', 'montage.shoulder', 'montage.join']
     },
     play: async function (w) {
       var S = K(), roo = w.actor('roo');
@@ -349,11 +349,36 @@
       if (monitor && monitor.videoState) {
         await w.setScene({ monitor: 'video' });
         w.mark('fix-video');
-        await w.until(function () {
-          var film = monitor.videoState();
-          return film.status === 'ended' || film.status === 'failed' ||
-            (film.status === 'playing' && film.duration > 0 && film.duration - film.time <= fadeSeconds);
-        }, { timeout: 23 }); // the 15 s clip can also fail to start or stall
+        var filmEnds = function (w2) {
+          return w2.until(function () {
+            var film = monitor.videoState();
+            return film.status === 'ended' || film.status === 'failed' ||
+              (film.status === 'playing' && film.duration > 0 && film.duration - film.time <= fadeSeconds);
+          }, { timeout: 23 }).then(function () { return 'film'; }); // the 15 s clip can also fail to start or stall
+        };
+        // ORG-LAND BRAWL: while the film plays, an optional chip offers the mini-game (never in auto mode). Ignored,
+        // the film ends and the story runs on exactly as before; joined, the camera pushes into the monitor and the
+        // mini-game takes the screen until it ends (win, assist, timeout, idle, quit or error), then the same tail.
+        var brawl = JG.brawl && typeof JG.brawl.play === 'function' ? JG.brawl : null;
+        var how = brawl ? await w.race(filmEnds, function (w2) {
+          return w2.offer({ action: 'y', text: T('prompts.join'), pulse: true }).then(function () { return 'join'; });
+        }) : await filmEnds(w);
+        if (how === 'join') {
+          w.mark('brawl-join');
+          // the takeover starts at the join press, so the 0.6 s push-in is already the mini-game's: the skip chip is
+          // hidden and hold-Enter cannot skip the fight just joined; an Esc during the push quits straight away
+          var outcome = await w.takeover({ id: 'brawl', mode: 'brawl' }, function (w2) {
+            var esc = false, offEsc = JG.input.on('key', function (code, down, info) {
+              if (down && !(info && info.repeat) && code === 'Escape') esc = true;
+            });
+            return w2.cam('montage.join', 0.6, 'inOutSine').then(function () {
+              offEsc();
+              return esc ? 'quit' : brawl.play(w2, { seed: JG.config.seed, cap: JG.config.brawlCap });
+            }, function (e) { offEsc(); throw e; });
+          });
+          w.mark('brawl-' + (outcome || 'error'));
+          w.cut('montage.shoulder');
+        }
       }
       // Keep the film on the screen as picture and music fade together into the time card.
       w.mark('fix-finished');

@@ -160,7 +160,7 @@
   // The 16:9 work film fits inside the desk monitor's 16:10 panel. Its bytes use the same loader for hosted and
   // single-file builds. The radar canvas stays behind the film and is available immediately when the shot ends.
   function workFilm(THREE, panel, size) {
-    var bytes = null, video = null, url = null, screen = null, status = 'idle';
+    var bytes = null, video = null, url = null, screen = null, status = 'idle', held = false;
     function preload() {
       if (!bytes) bytes = JG.assets.bytes('assets/video/desk-work.mp4').catch(function () { return null; });
       return bytes;
@@ -189,13 +189,19 @@
     function visibility(visible) {
       var el = video;
       if (!el || !url || status === 'ended') return;
-      if (!visible) { el.pause(); return; }
+      if (!visible || held) { el.pause(); return; }
       speed();
       var p = el.play();
       if (p) p.catch(function (e) { if (e.name !== 'AbortError') fail(el); });
     }
+    // a mini-game over the monitor (ORG-LAND BRAWL) pauses the film while it has the screen, then lets it run on
+    function hold(on) {
+      held = !!on;
+      visibility(!document.hidden);
+    }
     function start() {
       stop();
+      held = false;
       var el = video = document.createElement('video');
       status = 'loading';
       el.muted = el.defaultMuted = el.playsInline = true;
@@ -219,8 +225,8 @@
       }).catch(function () { fail(el); });
     }
     return {
-      start: start, stop: stop, preload: preload, visibility: visibility, speed: speed,
-      release: function () { stop(); bytes = null; },
+      start: start, stop: stop, preload: preload, visibility: visibility, speed: speed, hold: hold,
+      release: function () { stop(); held = false; bytes = null; },
       state: function () { return { status: status, time: video ? video.currentTime : 0, duration: video ? video.duration : 0 }; }
     };
   }
@@ -860,7 +866,7 @@
       crowdHullFar: 6,
       camPresets: { 'office-walk': { yaw: 0.35, dist: 5.5, height: 2.8, lookHeight: 1.1, lag: 0.25 } },
       camColliders: B.colliders(),
-      props: Object.assign({ chair: { object: chairRoot, swivel: swivelChair }, monitor: { object: mon.mesh, anchors: {}, videoState: film.state }, window: { object: pane, anchors: {} }, windowBroken: { object: broken, anchors: {} } },
+      props: Object.assign({ chair: { object: chairRoot, swivel: swivelChair }, monitor: { object: mon.mesh, anchors: {}, videoState: film.state, videoHold: film.hold }, window: { object: pane, anchors: {} }, windowBroken: { object: broken, anchors: {} } },
         props ? { scanner: props.scanner, cooler: props.cooler, coffee: props.coffee, deskMug: props.deskMug } : {}),
       surfaceAt: function (x, z) { return z < 0.2 || (z < 1.3 && Math.abs(x) < 3) ? 'hard' : 'carpet'; },
       setState: function (patch, sec) {
