@@ -10,7 +10,8 @@
  * after the tick), world.update (player, scene, actors), director.update, camera.update (then the 'camera-updated'
  * event: JG.on handlers that cull against this frame's camera), ui.update, audio.update.
  *
- *   JG.loop.init(root, {quality})  start()  stop()  pause(b)  step(n) -> Promise  setTimeScale(n)  setFixed(b)
+ *   JG.loop.init(root, {quality, optional})  (optional: #arcade; if WebGL cannot start, renderer stays null and the
+ *   pump still ticks)  start()  stop()  pause(b)  step(n) -> Promise  setTimeScale(n)  setFixed(b)
  *   setQuality('high'|'low')  setRendering(b)  stageRect() -> {x, y, w, h, portrait}  setFullStage(b)
  *   render()  info -> {fps, calls, tris}  renderer  canvas
  * Portrait rule: when the viewport is taller than wide, the 3D stage is a top panel no narrower than 1:1 (its height
@@ -43,11 +44,22 @@
       root.insertBefore(stage, root.firstChild);
       var canvas = loop.canvas = document.createElement('canvas');
       stage.appendChild(canvas);
-      var r = loop.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: loop.quality === 'high', powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
-      r.outputColorSpace = THREE.SRGBColorSpace;
-      r.info.autoReset = false;
-      canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); loop.contextLost = true; JG.warn('ctx-lost', 'WebGL context lost; rendering paused'); });
-      canvas.addEventListener('webglcontextrestored', function () { loop.contextLost = false; JG.emit('context-restored'); });
+      var r = null;
+      try {
+        r = new THREE.WebGLRenderer({ canvas: canvas, antialias: loop.quality === 'high', powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.preserveDrawingBuffer });
+      } catch (e) {
+        // opts.optional (#arcade: a 2D canvas game only): no WebGL is fine, the pump runs without a renderer
+        if (!opts.optional) throw e;
+        JG.warn('webgl-off', 'WebGL is not available (' + (e && e.message || e) + '); no 3D view');
+        loop.rendering = false;
+      }
+      loop.renderer = r;
+      if (r) {
+        r.outputColorSpace = THREE.SRGBColorSpace;
+        r.info.autoReset = false;
+        canvas.addEventListener('webglcontextlost', function (e) { e.preventDefault(); loop.contextLost = true; JG.warn('ctx-lost', 'WebGL context lost; rendering paused'); });
+        canvas.addEventListener('webglcontextrestored', function () { loop.contextLost = false; JG.emit('context-restored'); });
+      }
       window.addEventListener('resize', layout);
       document.addEventListener('visibilitychange', function () { loop.hidden = document.hidden; if (!loop.hidden) lastReal = performance.now(); JG.emit('visibility', !loop.hidden); });
       loop.hidden = document.hidden;
@@ -130,7 +142,7 @@
 
   function layout() {
     var root = loop.root;
-    if (!root || !loop.renderer) return;
+    if (!root || !loop.stage) return;
     var W = Math.max(1, root.clientWidth), H = Math.max(1, root.clientHeight);
     var portrait = W < H && !loop.fullStage;
     var w = W, h = portrait ? Math.min(W, H) : H;
@@ -140,7 +152,7 @@
     root.setAttribute('data-layout', portrait ? 'portrait' : 'landscape');
     root.style.setProperty('--stage-w', w + 'px');
     root.style.setProperty('--stage-h', h + 'px');
-    loop.renderer.setSize(w, h, false);
+    if (loop.renderer) loop.renderer.setSize(w, h, false);
     if (JG.camera && JG.camera.setAspect) JG.camera.setAspect(w / h);
     JG.emit('layout', loop.rect);
     if (!loop.rendering) loop.render(); // setSize cleared the canvas: redraw once so a stopped (card) frame stays visible

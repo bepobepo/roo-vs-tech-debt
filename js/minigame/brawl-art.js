@@ -16,6 +16,8 @@
  *                                            'error' {}. Unknown kinds draw nothing.
  *   art.release()                            drops the cached offscreen canvases and the image
  *   view = {w, h, scale, css, portrait, touch, quality}   (see INTERFACES.md)
+ * #arcade (an addition): view.arcade and the pause card's data.arcade swap the title's "press" line, the win card's
+ * continue line and the pause card's key line for controller wording (brawl.arcade.*).
  * Additions (allowed by INTERFACES.md: may add): art.stats() -> {drawImage, layers, textures, cachePx} counters of the
  * last draw() for the dev preview; art.debug.{foe, roo} draw one monster or one Roo pose at the current transform
  * (dev/brawl/art-preview.html only).
@@ -1543,7 +1545,7 @@
       ctx.lineWidth = 9; ctx.strokeStyle = MAGENTA; ctx.strokeText(ti, 3, 4);
       outlined(ctx, ti, 0, 0, YELLOW, 5); ctx.restore();
       ctx.font = font('700', 11, COMIC, view); outlined(ctx, T('brawl.subtitle'), cx, 92, '#fff', 2.6);
-      if (t >= 0.6 && Math.floor(t * 2) % 2 === 0) { ctx.font = font('400', 16, DISPLAY, view); outlined(ctx, T(view.touch ? 'brawl.startTouch' : 'brawl.start'), cx, 124, '#fff', 3); }
+      if (t >= 0.6 && Math.floor(t * 2) % 2 === 0) { ctx.font = font('400', 16, DISPLAY, view); outlined(ctx, T(view.arcade ? 'brawl.arcade.start' : view.touch ? 'brawl.startTouch' : 'brawl.start'), cx, 124, '#fff', 3); }
       // the keys are listed once, by the screen's legend under the monitor (brawl-ui.js), not again in here
     }
     function fmtTime(s) { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2); }
@@ -1586,7 +1588,7 @@
       hand.forEach(function (ln, i) { ctx.fillText(ln, cx, ry + 18 + i * lh); });
       // the continue line stays put (a slow breath, not a blink, so the card never shows an empty band)
       ctx.strokeStyle = 'rgba(17,17,17,.18)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0 + 18, contY - 10); ctx.lineTo(x1 - 18, contY - 10); ctx.stroke();
-      ctx.font = font('400', 13, DISPLAY, view); var cs = T(view.touch ? 'brawl.winContinueTouch' : 'brawl.winContinue'), sc2 = Math.min(1, (x1 - x0 - 12) / measure(ctx, cs));
+      ctx.font = font('400', 13, DISPLAY, view); var cs = T(view.arcade ? 'brawl.arcade.winContinue' : view.touch ? 'brawl.winContinueTouch' : 'brawl.winContinue'), sc2 = Math.min(1, (x1 - x0 - 12) / measure(ctx, cs));
       ctx.save(); ctx.globalAlpha = t < 0.6 ? 0.5 : 0.85 + 0.15 * Math.sin(t * 4); ctx.translate(cx, contY); ctx.scale(sc2, sc2); outlined(ctx, cs, 0, 0, BLUE, 2.4, '#fff'); ctx.restore();
     }
     function greedyWrap(ctx, words, maxW) {
@@ -1754,7 +1756,7 @@
         // stay at y 116 (brawl-ui.js measures its QUIT tap band from there)
         ctx.fillStyle = 'rgba(17,17,17,.62)'; ctx.fillRect(0, 0, view.w, view.h);
         ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        var pt = T('brawl.pauseTitle'), keys = data && data.touch ? '' : T('brawl.pauseKeys');
+        var pt = T('brawl.pauseTitle'), keys = data && data.arcade ? T('brawl.arcade.pauseKeys') : data && data.touch ? '' : T('brawl.pauseKeys');
         ctx.font = font('400', 32, DISPLAY, view); var tw0 = measure(ctx, pt);
         ctx.font = font('700', 10, COMIC, view); var kw = keys ? measure(ctx, keys) : 0;
         ctx.font = font('400', 14, DISPLAY, view);

@@ -134,6 +134,9 @@
       rank1: 'INTERN WITH A BROOM', rank2: 'SOLID ADMIN', rank3: 'ORG WHISPERER',
       winHandoff: 'In the real org, June does the punching. Back to the desk.',
       winContinue: 'PRESS J TO GET BACK TO WORK', winContinueTouch: 'TAP TO GET BACK TO WORK',
+      // #arcade (the office kiosk: a TV and a USB controller): controller wording instead of key caps
+      arcade: { start: 'PRESS ANY BUTTON', winContinue: 'PRESS ANY BUTTON TO PLAY AGAIN', pauseKeys: 'START: KEEP PLAYING   SELECT: QUIT',
+        caps: { move: 'D-PAD', fight: 'A / B', pause: 'START' }, keys: { move: 'MOVE', fight: 'FIGHT', pause: 'PAUSE' } },
       monsters: { oldFields: 'Old Fields', unusedAuto: 'Unused Automations', messyReports: 'Messy Reports', missingAuto: 'Missing Automations',
         dupRecords: 'Duplicate Records', shadowSheets: 'Shadow Spreadsheets', slowProc: 'Slow Processes', redTape: 'Red Tape',
         ghostUsers: 'Ghost Users', quickFix: 'Quick Fixes', techDebt: 'Technical Debt' }

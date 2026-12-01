@@ -11,7 +11,9 @@
 
   var BEATS = ['title', 'rooftop-call', 'rooftop-walk', 'rooftop-jump', 'street-subway', 'subway-ride', 'plaza-walk',
     'elevator-ride', 'ops-plea', 'choice', 'comfort', 'office-walk', 'desk-sit', 'montage', 'two-hours-later',
-    'all-clear', 'how', 'window-exit', 'subway-wink', 'tagline'];
+    'all-clear', 'how', 'window-exit', 'subway-wink', 'tagline',
+    // not a story beat (never in JG.STORY_ORDER): #arcade, the office kiosk's endless ORG-LAND BRAWL loop (arcade.js)
+    'arcade'];
 
   JG.CONTRACT = {
     version: '0.2-round2',
@@ -20,7 +22,7 @@
       title: 'card', 'rooftop-call': 'cine', 'rooftop-walk': 'play', 'rooftop-jump': 'cine', 'street-subway': 'play',
       'subway-ride': 'cine', 'plaza-walk': 'play', 'elevator-ride': 'cine', 'ops-plea': 'cine', choice: 'choice',
       comfort: 'cine', 'office-walk': 'play', 'desk-sit': 'cine', montage: 'cine', 'two-hours-later': 'cine',
-      'all-clear': 'cine', how: 'cine', 'window-exit': 'cine', 'subway-wink': 'cine', tagline: 'card'
+      'all-clear': 'cine', how: 'cine', 'window-exit': 'cine', 'subway-wink': 'cine', tagline: 'card', arcade: 'card'
     },
     actors: ['roo', 'exec', 'ops', 'oldlady', 'extra'],
 

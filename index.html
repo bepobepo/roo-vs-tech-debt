@@ -20,6 +20,17 @@
 <meta name="twitter:title" content="Roo vs. Tech Debt">
 <meta name="twitter:description" content="A short browser game starring a superhero kangaroo.">
 <meta name="twitter:image" content="https://bepobepo.github.io/roo-vs-tech-debt/assets/img/og-preview.jpg">
+<!-- #arcade only: the kiosk's home-screen install (arcade.webmanifest: opens full screen at ./#arcade). The story game
+     itself stays a plain page with no manifest, so phones never offer to install it. -->
+<script>
+  (function () {
+    if (('&' + location.hash.slice(1) + '&').indexOf('&arcade&') < 0) return;
+    function link(rel, href) { var l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); }
+    link('manifest', 'arcade.webmanifest');
+    link('apple-touch-icon', 'assets/img/arcade-icon-192.png');
+    var m = document.createElement('meta'); m.name = 'theme-color'; m.content = '#0C0E1C'; document.head.appendChild(m);
+  })();
+</script>
 <style>
   :root { --blue: #1F4FD8; --yellow: #FFD21F; --magenta: #E0218A; --ink: #111; --paper: #FFF8E7; }
   html, body { margin: 0; height: 100%; background: var(--paper); color: var(--ink); font: 16px/1.4 system-ui, sans-serif; overflow: hidden; }
@@ -54,6 +65,7 @@
 <script defer src="js/story/act2.js"></script>
 <script defer src="js/story/act3.js"></script>
 <script defer src="js/story/act4.js"></script>
+<script defer src="js/story/arcade.js"></script>
 <!-- scenes (E4) -->
 <script defer src="js/scenes/kit-city.js"></script>
 <script defer src="js/scenes/kit-interior.js"></script>

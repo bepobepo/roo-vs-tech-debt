@@ -638,6 +638,27 @@
   "modified": false,
   "credit": null
  },
+ "assets/img/arcade-icon-192.png": {
+  "class": "first-party",
+  "sources": [],
+  "modified": false,
+  "credit": null,
+  "tool": "tools/arcade-icons.mjs (the hero frame of assets/img/roo-brawl.webp on a code-drawn comic burst)"
+ },
+ "assets/img/arcade-icon-512.png": {
+  "class": "first-party",
+  "sources": [],
+  "modified": false,
+  "credit": null,
+  "tool": "tools/arcade-icons.mjs (the hero frame of assets/img/roo-brawl.webp on a code-drawn comic burst)"
+ },
+ "assets/img/arcade-icon-maskable-512.png": {
+  "class": "first-party",
+  "sources": [],
+  "modified": false,
+  "credit": null,
+  "tool": "tools/arcade-icons.mjs (the hero frame of assets/img/roo-brawl.webp on a code-drawn comic burst)"
+ },
  "assets/img/keyart.webp": {
   "class": "client-supplied",
   "sources": [

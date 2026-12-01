@@ -4,7 +4,9 @@
  * Boot config (read once by boot.js through JG.debug.readBoot()): window.__JG_BOOT = {auto, timeScale, mute, seed,
  * quality, beat, fixed} set before load (Playwright addInitScript), then the hash: #auto (auto: true), #auto=y-first,
  * #debug (badge), #<beatId> (start there, as a jump), #brawl (the shareable link: the title, then straight into ORG-LAND
- * BRAWL; overrides #<beatId>, ignored with #auto). No query parameters. Whenever __JG_BOOT is present the loop
+ * BRAWL; overrides #<beatId>, ignored with #auto), #arcade (the office kiosk: no title and no story, the fight's own
+ * title at once and back to a fresh one after every run, forever; overrides #<beatId> and #brawl, ignored with #auto).
+ * No query parameters. Whenever __JG_BOOT is present the loop
  * runs fixed 1/60 ticks (set fixed: false to opt out).
  *
  * window.__game = { ready, beats(), state(), goto(id), next(), skip(), press(action), move(x, y), timeScale(n),
@@ -29,6 +31,7 @@
       else if (k === 'debug') b.debug = true;
       else if (k === 'mute') b.mute = true;
       else if (k === 'brawl') b.brawl = true;
+      else if (k === 'arcade') b.arcade = true; // before the beat test: 'arcade' is also a (non-story) beat id
       else if (JG.CONTRACT && JG.CONTRACT.beats.indexOf(k) >= 0) b.beat = k;
     });
     b.fixed = b.fixed !== undefined ? !!b.fixed : hasBoot;

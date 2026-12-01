@@ -12,7 +12,14 @@
  *   JG.brawl.play(w, tools) -> Promise<'win'|'assist'|'timeout'|'idle'|'quit'|'error'>
  *       w      the w2 of a director w.takeover (its scope owns the run: cancelling it removes everything at once and the
  *              promise rejects with JG.Cancel)
- *       tools  {seed?, cap?} -> JG.brawlCore.create({seed, cap}); defaults JG.config.seed and JG.config.brawlCap
+ *       tools  {seed?, cap?, arcade?} -> JG.brawlCore.create({seed, cap}); defaults JG.config.seed and JG.config.brawlCap.
+ *              arcade: true (the #arcade kiosk, site/js/story/arcade.js; an addition): no office monitor or film (the
+ *              monitor grows from the middle of a dark screen), the title waits for ANY controller button (or J / K /
+ *              Enter / Space) instead of starting by itself after 30 s, and 45 s untouched on it ends the run 'idle'
+ *              (the kiosk grows a fresh title); the win card holds 2 s before a press can close it; controller wording
+ *              (legend "D-PAD MOVE  A / B FIGHT  START PAUSE", "PRESS ANY BUTTON", the pause card's START / SELECT
+ *              line); no SOUND button; the montage instrumental plays from the fight's start to the end of the run;
+ *              any press wakes suspended audio (JG.arcade.wake)
  *   JG.brawl.press(action) -> bool              the one path for keys, buttons and tests: 'jab' | 'kick' | 'esc' (pause;
  *                                               on the pause card, title or win screen: quit) | 'resume' | 'quit'
  *   JG.brawl.state(full?) -> null | {phase, paused, t, g, stage, wave, hours, breaks, hp, foes, result, layout, sprites,
@@ -33,18 +40,31 @@
  * over the screen's lower corners). Every control is >= 44 px, inside the safe area, and none overlap. Generic shapes
  * in June's colours; no console glyphs.
  *
- * Input: J / K / Esc through JG.input.on('key'); X = jab, Y = kick through JG.input.on('press') (a gamepad's A / Y
- * arrive the same way; its Start toggles the pause card, B on the card quits); movement is JG.input.move (mz =
- * -move.y); the d-pad feeds JG.input.setVirtualMove (8-way, pointer capture, one finger each for pad and buttons). On
+ * Input: J / K / Esc through JG.input.on('key'); X = jab, Y = kick through JG.input.on('press') (keyboard X / Y);
+ * movement is JG.input.move (mz = -move.y: arrows, WASD, a pad's D-pad or stick); the on-screen d-pad feeds
+ * JG.input.setVirtualMove (8-way, pointer capture, one finger each for pad and buttons).
+ * Gamepad (pollPad; JG.input.grabPad(true) while a run is up, so the pad's buttons press nothing else): face buttons
+ * 0 and 2 jab, 1 and 3 kick (Xbox-style "standard" pads: A / X jab, B / Y kick; generic SNES-style USB pads, X=0 A=1
+ * B=2 Y=3: X / B jab, A / Y kick). Start (9): on the title and win card it continues, in the fight it pauses, on the
+ * pause card it resumes. Select / Back (8): on the pause card it quits; in the fight it mutes (as before), in arcade
+ * it does nothing there. On the pause card the jab buttons resume and B (1) still quits (the story's old mapping;
+ * kick means nothing while paused); in arcade every button but Select resumes. In arcade any button (D-pad aside)
+ * continues the title and win card. On
  * the pause card a tap on QUIT quits and any other tap resumes; on the title and win card a tap is a jab. Window blur
  * ('input-blur') and a hidden tab open the pause card (not on the win card, which returns by itself); 45 s paused
- * with no input returns 'idle'.
+ * with no input returns 'idle' (in arcade steering does not count as input there: only a button, key or tap does).
  * DOM hooks (tests): overlay [data-ui=brawl], game canvas canvas.bz-cv, HUD canvas canvas.bz-hud, monitor .bz-mon,
- * legend [data-ui=brawl-legend], controls [data-brawl=esc|jab|kick|dpad|mute] (QUIT pill = esc). */
+ * legend [data-ui=brawl-legend], controls [data-brawl=esc|jab|kick|dpad|mute] (QUIT pill = esc).
+ * state() also reports arcade (bool). */
 (function () {
   'use strict';
   var JG = window.JG = window.JG || {};
   var STEP = 1 / 60, MAX_STEPS = 5, INTRO = 0.5, OUTRO = 0.32, HUD_U = 24, LOAD_WAIT = 2;
+  // #arcade: the title never starts the fight by itself (the 45 s idle rule ends it first), a title that someone keeps
+  // steering without a button press still ends after ARCADE_TITLE_MAX s, and the win card holds ARCADE_WIN_ARM s
+  var ARCADE_TUNE = { titleMaxSec: 1e6, winArmSec: 2 }, ARCADE_TITLE_MAX = 120, PAD_N = 20;
+  var LEGEND = [['brawl.caps.move', 'brawl.keys.move'], ['brawl.caps.jab', 'brawl.keys.jab'], ['brawl.caps.kick', 'brawl.keys.kick'], ['brawl.caps.quit', 'brawl.keys.quit']];
+  var LEGEND_ARCADE = [['brawl.arcade.caps.move', 'brawl.arcade.keys.move'], ['brawl.arcade.caps.fight', 'brawl.arcade.keys.fight'], ['brawl.arcade.caps.pause', 'brawl.arcade.keys.pause']];
   var CSS = [
     '.jg-brawl{position:absolute;inset:0;z-index:6;pointer-events:auto;touch-action:none;-webkit-user-select:none;user-select:none;overflow:hidden;',
     '  -webkit-touch-callout:none;font-family:var(--comic)}',
@@ -138,8 +158,9 @@
   function release() { sheet = { promise: null, img: null, broken: false, settled: false }; }
   if (JG.on) {
     // the montage, or the title of a #brawl link (the fight follows it directly)
-    JG.on('beat', function (id) { if ((id === 'montage' || (id === 'title' && JG.config.brawlDirect)) && !(JG.director && JG.director.auto)) preload(); });
-    JG.on('beat-exit', function (id) { if (id === 'montage' && !run) release(); });
+    JG.on('beat', function (id) { if ((id === 'montage' || id === 'arcade' || (id === 'title' && JG.config.brawlDirect)) && !(JG.director && JG.director.auto)) preload(); });
+    // (the arcade beat keeps the atlas between its runs: one decode for the whole day)
+    JG.on('beat-exit', function (id) { if ((id === 'montage' || id === 'arcade') && !run) release(); });
   }
 
   // ---------------------------------------------------------------- overlay
@@ -166,11 +187,6 @@
     var cv = mk('canvas', 'bz-cv', mon, { role: 'img', 'aria-label': JG.text('brawl.title') });
     var on = mk('span', 'bz-on', mon, { 'aria-hidden': 'true' });
     var legend = mk('div', 'bz-legend', root, { 'data-ui': 'brawl-legend' });
-    [['brawl.caps.move', 'brawl.keys.move'], ['brawl.caps.jab', 'brawl.keys.jab'], ['brawl.caps.kick', 'brawl.keys.kick'], ['brawl.caps.quit', 'brawl.keys.quit']].forEach(function (p) {
-      var it = mk('span', 'it', legend);
-      mk('span', 'cap', it).textContent = JG.text(p[0]);
-      mk('span', 'lab', it).textContent = JG.text(p[1]);
-    });
     var pad = mk('div', 'bz-pad', root, { 'data-ui': 'brawl-pad' });
     var dpad = mk('div', 'bz-dpad', pad, { 'data-brawl': 'dpad', role: 'group', 'aria-label': JG.text('brawl.keys.move') });
     var cross = mk('span', 'cross', dpad, { 'aria-hidden': 'true' }); // the drop shadow covers the cross only, not the label
@@ -192,9 +208,24 @@
     // a finger anywhere means touch controls from now on (the mouse never switches them on)
     document.addEventListener('pointerdown', function (e) { if (e.pointerType === 'touch' || e.pointerType === 'pen') touchSeen = true; }, true);
     dom = { root: root, safe: safe, dim: dim, paper: paper, mon: mon, cv: cv, hud: hud, legend: legend, pad: pad, dpad: dpad, dp: dp,
-      quit: quit, jab: jab, kick: kick, mute: mute, on: on, ctx: cv.getContext('2d'), hctx: hud.getContext('2d'), led: mon.querySelector('.led'), vent: mon.querySelector('.vent') };
+      quit: quit, jab: jab, kick: kick, mute: mute, on: on, ctx: cv.getContext('2d'), hctx: hud.getContext('2d'), led: mon.querySelector('.led'), vent: mon.querySelector('.vent'),
+      legendArcade: null };
+    fillLegend(false);
     if (H && H.hooks && H.hooks.reset) H.hooks.reset.push(function () { if (!run && dom) dom.root.hidden = true; });
     return dom;
+  }
+  /** the legend's key caps: the keyboard's, or the controller's in arcade (rebuilt only when that changes) */
+  function fillLegend(arcade) {
+    if (!dom || dom.legendArcade === arcade) return;
+    dom.legendArcade = arcade;
+    [].slice.call(dom.legend.querySelectorAll('.it')).forEach(function (el) { el.remove(); });
+    var before = dom.mute && dom.mute.parentNode === dom.legend ? dom.mute : null;
+    (arcade ? LEGEND_ARCADE : LEGEND).forEach(function (p) {
+      var it = mk('span', 'it', null);
+      mk('span', 'cap', it).textContent = JG.text(p[0]);
+      mk('span', 'lab', it).textContent = JG.text(p[1]);
+      dom.legend.insertBefore(it, before);
+    });
   }
   function wireButton(b, fn) {
     var pid = null;
@@ -438,7 +469,7 @@
     } else if (dom.mute.parentNode !== dom.pad) dom.pad.appendChild(dom.mute);
     var P = g.pad;
     [dom.quit, dom.jab, dom.kick, dom.dpad].forEach(function (el) { el.hidden = !P; });
-    dom.mute.hidden = !P && !g.legend;
+    dom.mute.hidden = (!P && !g.legend) || !!r.arcade; // arcade: no SOUND button (a kiosk keeps its volume)
     if (P) {
       place(dom.quit, P.quit.x, P.quit.y, P.quit.w, P.quit.h);
       place(dom.jab, P.jab.x, P.jab.y, P.jab.w, P.jab.h);
@@ -461,7 +492,7 @@
     [dom.dp.u, dom.dp.d, dom.dp.l, dom.dp.r].forEach(function (t) { t.style.zIndex = '2'; });
     r.geom = g;
     r.layoutName = g.layout;
-    r.view = { w: V.w, h: V.h, scale: scale, css: g.css, portrait: g.portrait, touch: touch, quality: (JG.loop && JG.loop.quality) || 'high' };
+    r.view = { w: V.w, h: V.h, scale: scale, css: g.css, portrait: g.portrait, touch: touch, quality: (JG.loop && JG.loop.quality) || 'high', arcade: !!r.arcade };
     r.hudView = { w: V.w, h: HUD_U, scale: scale, css: g.css, portrait: true, touch: touch, quality: r.view.quality };
     applyAnim(r);
     if (!force) draw(r);
@@ -522,7 +553,12 @@
   function later(r, steps, id, opts) { r.queue.push({ at: r.steps + steps, id: id, opts: opts }); }
   function onEvent(r, e) {
     switch (e.type) {
-      case 'start': if (r.started) break; r.started = true; sound(r, 'ui_confirm'); break;
+      case 'start':
+        if (r.started) break;
+        r.started = true; sound(r, 'ui_confirm');
+        // arcade: the fight music from the start of a game to the end of the run (the kiosk's title stays quiet)
+        if (r.arcade) { try { r.w.music('montageInstrumental', { restart: true, fadeIn: 0.4 }); } catch (e) { if (!(JG.isCancel && JG.isCancel(e))) JG.error('brawl.music', e); } }
+        break;
       case 'go': sound(r, 'ui_blip', { volume: 0.7 }); break;
       case 'whiff': sound(r, 'swish', { rate: e.move === 'kick' ? 0.9 : 1.4 }); break;
       case 'hit':
@@ -560,6 +596,7 @@
     var r = run;
     if (!r || r.done) return false;
     r.pausedIdle = 0;
+    if (r.arcade && JG.arcade && JG.arcade.wake) JG.arcade.wake(); // inside a key / tap gesture this can start audio
     var phase = r.snap ? r.snap.phase : 'title';
     if (action === 'quit') { sound(r, 'ui_deny', { volume: 0.6 }); r.core.quit(); finish(r, 'quit'); return true; }
     if (action === 'esc') {
@@ -568,7 +605,7 @@
     }
     if (action === 'resume') { setPaused(r, false); return true; }
     if (action === 'jab' || action === 'kick') {
-      if (r.paused) { if (action === 'jab') setPaused(r, false); return true; }
+      if (r.paused) { if (action === 'jab' || r.arcade) setPaused(r, false); return true; }
       r.edge[action] = true;
       return true;
     }
@@ -580,20 +617,34 @@
     sound(r, on ? 'ui_blip' : 'ui_confirm');
     draw(r);
   }
+  /** the pad's buttons (JG.input.padButtons: every connected pad OR-ed); edges against the last poll */
   function pollPad(r) {
-    if (!navigator.getGamepads) return;
-    var pads = navigator.getGamepads(), pad = null;
-    for (var i = 0; pads && i < pads.length; i++) if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
-    var on = function (n) { var b = pad && pad.buttons[n]; return !!(b && (b.pressed || b.value > 0.5)); };
-    var start = on(9), back = on(1), was = r.padPrev;
-    r.padPrev = { start: start, back: back };
-    if (!pad) return;
-    if (start && !was.start) {
-      if (r.paused) press('resume');
-      else if (r.snap && r.snap.phase === 'play') press('esc');
-      else press('jab');
+    var b = JG.input && JG.input.padButtons ? JG.input.padButtons() : null, was = r.padPrev;
+    r.padPrev = b || [];
+    if (!b) return;
+    var e = [], any = false, i;
+    // 12-15 are the D-pad on a standard-mapping pad only; on other pads they are ordinary buttons
+    for (i = 0; i < PAD_N; i++) { e[i] = !!b[i] && !was[i]; if (e[i] && (i < 12 || i > 15 || !b.dpad12)) any = true; }
+    if (!any) return;
+    r.pausedIdle = 0;
+    if (r.arcade && JG.arcade && JG.arcade.wake) JG.arcade.wake(); // refused without the kiosk's autoplay flag; harmless
+    var jab = e[0] || e[2], kick = e[1] || e[3], phase = r.snap ? r.snap.phase : 'title';
+    if (r.paused) {
+      if (e[8]) press('quit');                                    // Select / Back: quit from the pause card
+      else if (!r.arcade && e[1]) press('quit');                  // B: the story's old "B quits" (kick is idle here)
+      else if (e[9] || jab || r.arcade) press('resume');          // Start, a jab button; in arcade any other button
+      return;
     }
-    if (back && !was.back && r.paused) press('quit');
+    if (phase === 'play') {
+      if (e[9]) { press('esc'); return; }                         // Start pauses
+      if (e[8] && !r.arcade) { JG.input.inject('mute', 'gamepad'); syncMute(); }
+      if (jab) press('jab');
+      if (kick) press('kick');
+      return;
+    }
+    // the title and the win card: any button in arcade; else Start or a face button (Select still mutes)
+    if (r.arcade || e[9] || jab || kick) { press(kick && !jab && !e[9] && !r.arcade ? 'kick' : 'jab'); return; }
+    if (e[8]) { JG.input.inject('mute', 'gamepad'); syncMute(); }
   }
 
   // ---------------------------------------------------------------- run
@@ -604,7 +655,7 @@
     if (r.failed) { r.art.drawCard(dom.ctx, 'error', {}, r.view); r.draws++; return; }
     r.art.draw(dom.ctx, snap, r.view);
     if (r.view.portrait) r.art.drawCard(dom.hctx, 'hud', snap, r.hudView);
-    if (r.paused) r.art.drawCard(dom.ctx, 'pause', { touch: r.view.touch }, r.view);
+    if (r.paused) r.art.drawCard(dom.ctx, 'pause', { touch: r.view.touch, arcade: !!r.arcade }, r.view);
     r.draws++;
   }
   function finish(r, outcome) {
@@ -631,8 +682,9 @@
     if (r.film) { try { r.film(false); } catch (e) { JG.error('brawl.film', e); } }
     r.resolve = null;
     if (run === r) run = null;
-    if (JG.input) JG.input.setVirtualMove(null);
-    if (JG.loop) JG.loop.setRendering(true);
+    // (arcade: the beat keeps the pad grabbed between runs, so Select cannot mute the kiosk in the gap)
+    if (JG.input) { JG.input.setVirtualMove(null); if (JG.input.grabPad && !r.arcade) JG.input.grabPad(false); }
+    if (JG.loop && !r.arcade) JG.loop.setRendering(true); // (arcade has no 3D view to come back to)
   }
   function frame(r, dt) {
     if (r.dead) return true;
@@ -658,8 +710,10 @@
       pollPad(r);
       if (r.done) return;
       if (r.paused) {
+        // steering keeps the pause card alive in the normal game; in arcade only a button or key does (a pad left
+        // leaning on its D-pad or a drifting stick must not hold the kiosk on PAUSE all day)
         var mv = JG.input.move;
-        if (Math.abs(mv.x) > 0.35 || Math.abs(mv.y) > 0.35) r.pausedIdle = 0;
+        if (!r.arcade && (Math.abs(mv.x) > 0.35 || Math.abs(mv.y) > 0.35)) r.pausedIdle = 0;
         r.pausedIdle += dt;
         if (r.pausedIdle >= JG.brawlCore.TUNE.idleSec) { r.core.quit(); finish(r, 'idle'); }
         return;
@@ -678,12 +732,17 @@
         if (result) { r.snap = r.core.snapshot(); draw(r); finish(r, result); return; }
       }
       if (n) r.snap = r.core.snapshot();
+      // arcade: a title kept alive by steering alone (no button) still hands over to a fresh one
+      if (r.arcade && r.snap && r.snap.phase === 'title' && r.snap.t >= ARCADE_TITLE_MAX) { r.core.quit(); finish(r, 'idle'); return; }
       r.ticks++;
       if (r.ticks % 30 === 0) syncMute();
       var every = JG.loop && JG.loop.fixed ? Math.max(1, Math.round(2 * (JG.loop.timeScale || 1))) : 1;
       if (n && (r.ticks % every === 0 || r.anim)) draw(r);
     } catch (e) {
       JG.error('brawl', e);
+      // a throw after the run already ended (the outro itself, or a layout that throws every tick) would stop the
+      // outro from ever finishing: hand the screen back now instead of freezing on the last frame
+      if (r.done) { var res2 = r.resolve; r.resolve = null; if (res2) res2(r.failed ? 'error' : (r.outcome || 'error')); return true; }
       r.failed = true;
       try { draw(r); } catch (e2) { /* the error card itself failed: the overlay closes anyway */ }
       finish(r, 'error');
@@ -695,13 +754,15 @@
     if (run) return Promise.resolve('error');
     var scope = w.scope;
     return scope.promise(function (resolve) {
-      var r = run = { w: w, core: null, art: null, snap: null, paused: false, pausedIdle: 0, acc: 0, edge: { jab: false, kick: false }, lastSfx: {},
+      var r = run = { w: w, arcade: !!tools.arcade, core: null, art: null, snap: null, paused: false, pausedIdle: 0, acc: 0, edge: { jab: false, kick: false }, lastSfx: {},
         offs: [], queue: [], voices: 0, steps: 0, ticks: 0, draws: 0, winAt: -1, started: false, done: false, dead: false, failed: false, outcome: null,
         resolve: resolve, view: null, hudView: null, geom: null, layoutKey: '', layoutName: '', tick: null, anim: 'intro', animT: 0, k: 0,
         from: null, film: null, loading: false, loadT: 0, padMove: null, padPrev: {} };
       try {
         build();
-        r.core = JG.brawlCore.create({ seed: tools.seed !== undefined ? tools.seed : JG.config.seed, cap: tools.cap !== undefined ? tools.cap : JG.config.brawlCap });
+        r.core = JG.brawlCore.create({ seed: tools.seed !== undefined ? tools.seed : JG.config.seed, cap: tools.cap !== undefined ? tools.cap : JG.config.brawlCap,
+          tune: r.arcade ? ARCADE_TUNE : undefined });
+        fillLegend(r.arcade);
         r.art = JG.brawlArt.create({ text: JG.text });
         r.art.setImage(sheet.img);
         if (!sheet.img && !sheet.broken) {
@@ -711,21 +772,27 @@
         }
         r.snap = r.core.snapshot();
         // the film on the 3D monitor pauses while the mini-game has the screen
+        // (arcade has no office: the monitor grows from the middle of the screen)
         var mon = null;
-        try { mon = w.prop('monitor'); } catch (e) { mon = null; }
+        if (!r.arcade) { try { mon = w.prop('monitor'); } catch (e) { mon = null; } }
         if (mon && typeof mon.videoHold === 'function') { r.film = mon.videoHold; mon.videoHold(true); }
-        r.from = monitorRect(w);
+        r.from = r.arcade ? null : monitorRect(w);
         dom.root.hidden = false;
         layout(true);
         if (JG.loop) JG.loop.setRendering(false);
         JG.input.arm(0);
+        if (JG.input.grabPad) JG.input.grabPad(true); // the pad's buttons are read by pollPad only, never twice
         syncMute();
         r.offs.push(JG.input.on('key', function (code, down, info) {
           if (!down || info.repeat) return;
           if (code === 'KeyJ' || info.key === 'j') press('jab');
           else if (code === 'KeyK' || info.key === 'k') press('kick');
           else if (code === 'Escape' || info.key === 'escape') press('esc');
-          else if (run === r) r.pausedIdle = 0;
+          else if (r.arcade && (code === 'Enter' || code === 'NumpadEnter' || code === 'Space')) {
+            // arcade: Enter / Space continue the title and win card and leave the pause card
+            if (r.paused) press('resume');
+            else if (r.snap && r.snap.phase !== 'play') press('jab');
+          } else if (run === r) r.pausedIdle = 0;
         }));
         r.offs.push(JG.input.on('press', function (a) {
           if (a === 'x') press('jab');
@@ -758,7 +825,8 @@
       hp: s.roo.hp, foes: s.foes.length, result: s.result || r.outcome, layout: r.layoutName, sprites: sheet.img && !r.loading ? 'atlas' : 'fallback',
       overlay: !!(dom && !dom.root.hidden),
       canvas: r.view ? { w: dom.cv.width, h: dom.cv.height, css: +r.view.css.toFixed(3) } : null,
-      anim: r.anim, k: +r.k.toFixed(3), loading: r.loading, touch: r.view ? r.view.touch : false, muted: isMuted(), draws: r.draws
+      anim: r.anim, k: +r.k.toFixed(3), loading: r.loading, touch: r.view ? r.view.touch : false, muted: isMuted(), draws: r.draws,
+      arcade: !!r.arcade, steps: r.steps
     };
     if (full) out.snap = r.core.snapshot();
     return out;

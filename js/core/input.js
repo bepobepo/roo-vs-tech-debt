@@ -19,7 +19,19 @@
  * 0.5 s (real time) gives one 'skip' press; a short Enter press in 'ui' mode gives 'start'. M mutes. Space, E and Esc
  * are unbound; arrows and Space are preventDefault-ed. Presses are edge-triggered and ignore e.repeat. The gamepad is
  * optional and disabled for good after its first throw. On window blur, keys are cleared and 'input-blur' is emitted
- * (the UI shows "Click the game to use the keyboard"). */
+ * (the UI shows "Click the game to use the keyboard").
+ *
+ * Gamepads (every connected pad is read; buttons are OR-ed; any pad's D-pad, else the stick pushed furthest, moves):
+ * A (0) -> x, Y (3) -> y,
+ * Back / Select (8) -> mute, B (1) or Start (9) -> skip (held) and 'start' in 'ui' mode. Movement: the D-pad (standard
+ * mapping: buttons 12 up, 13 down, 14 left, 15 right; non-standard pads: a hat on axes 6/7 once both have been seen
+ * at 0, or a POV hat on axis 9 once its out-of-range rest value has been seen) wins over the left stick (axes 0/1,
+ * dead zone 0.2; cheap "SNES" USB pads put their D-pad there).
+ *   grabPad(on)  padGrabbed()   a mini-game reads the pad's buttons itself (ORG-LAND BRAWL): while grabbed, pad buttons press no
+ *                 actions here (movement still flows into move); edges are still tracked, so nothing fires on release
+ *   padButtons() -> null | [bool x 20]   the OR of every connected pad's buttons (for a mini-game's own mapping);
+ *                 .dpad12 is true when a standard-mapping pad is connected (there 12-15 are the D-pad, not buttons)
+ *   counts() -> {press, release, key}    listener counts (tests: nothing accumulates across runs) */
 (function () {
   'use strict';
   var JG = window.JG;
@@ -27,7 +39,8 @@
   var PREVENT = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1, Space: 1 };
 
   var keys = {}, down = {}, listeners = { press: [], release: [], key: [] };
-  var virtual = null, padMove = { x: 0, y: 0 }, padDisabled = false, padPrev = {};
+  var virtual = null, padMove = { x: 0, y: 0 }, padDisabled = false, padPrev = {}, padGrab = false, padRest = {};
+  var NB = 20, HAT = [[0, 1], [1, 1], [1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1]]; // POV hat: up, then clockwise
   var armUntil = -1, enterAt = 0, enterFired = false, chipHoldAt = 0;
 
   var input = JG.input = {
@@ -45,15 +58,11 @@
     poll: function () {
       if (padDisabled || !navigator.getGamepads) return;
       try {
-        var pads = navigator.getGamepads(), pad = null;
-        for (var i = 0; pads && i < pads.length; i++) if (pads[i] && pads[i].connected) { pad = pads[i]; break; }
-        if (!pad) { padMove.x = padMove.y = 0; return; }
-        var ax = pad.axes[0] || 0, ay = pad.axes[1] || 0;
-        padMove.x = Math.abs(ax) > 0.2 ? ax : 0;
-        padMove.y = Math.abs(ay) > 0.2 ? -ay : 0;
-        // A -> x, Y -> y, B/Start -> skip (held), Back -> mute
-        padButton(pad, 0, 'x'); padButton(pad, 3, 'y'); padButton(pad, 8, 'mute');
-        var hold = isPressed(pad, 1) || isPressed(pad, 9);
+        var btn = readPads(padMove);
+        if (!btn) { padMove.x = padMove.y = 0; return; }
+        // A -> x, Y -> y, B/Start -> skip (held), Back -> mute (none of them while a mini-game grabs the pad)
+        padButton(btn[0], 0, 'x'); padButton(btn[3], 3, 'y'); padButton(btn[8], 8, 'mute');
+        var hold = !padGrab && (btn[1] || btn[9]);
         if (hold && !padPrev.hold) { input.setSkipHold(true, 'gamepad'); if (input.mode === 'ui') input.inject('start', 'gamepad'); }
         if (!hold && padPrev.hold) input.setSkipHold(false, 'gamepad');
         padPrev.hold = hold;
@@ -123,8 +132,67 @@
       if (m !== 'roam') virtual = virtual && input.lastSource === 'touch' ? virtual : null;
       if (JG.ui && JG.ui.setInputMode) { try { JG.ui.setInputMode(m); } catch (e) { JG.error('ui.setInputMode', e); } }
     },
-    clear: function () { keys = {}; down = {}; enterAt = 0; chipHoldAt = 0; enterFired = false; input.move.x = input.move.y = 0; }
+    clear: function () { keys = {}; down = {}; enterAt = 0; chipHoldAt = 0; enterFired = false; input.move.x = input.move.y = 0; },
+    grabPad: function (on) { padGrab = !!on; },
+    padGrabbed: function () { return padGrab; },
+    padButtons: function () {
+      if (padDisabled || !navigator.getGamepads) return null;
+      try { return readPads(null); } catch (e) { return null; }
+    },
+    counts: function () { return { press: listeners.press.length, release: listeners.release.length, key: listeners.key.length }; }
   };
+
+  /** OR of every connected pad's buttons (null: no pad; btn.dpad12: some standard pad is connected, so 12-15 are a
+   * D-pad); when mv is given, also the direction: any pad's D-pad first, else the stick pushed furthest (so a second
+   * pad, or a worn stick resting just past the dead zone, cannot shut out the player by being first in index order) */
+  var dirTmp = { x: 0, y: 0, dpad: false };
+  function readPads(mv) {
+    var pads = navigator.getGamepads(), btn = null, best = -1, bestDpad = false;
+    if (mv) { mv.x = 0; mv.y = 0; }
+    for (var i = 0; pads && i < pads.length; i++) {
+      var pad = pads[i];
+      if (!pad || !pad.connected) continue;
+      if (!btn) { btn = []; for (var k = 0; k < NB; k++) btn[k] = false; btn.dpad12 = false; }
+      if (pad.mapping === 'standard') btn.dpad12 = true;
+      for (var b = 0; b < NB && b < pad.buttons.length; b++) if (isPressed(pad, b)) btn[b] = true;
+      if (!mv || bestDpad) continue;
+      padDir(pad, dirTmp);
+      var mag = dirTmp.x * dirTmp.x + dirTmp.y * dirTmp.y;
+      if (!mag) continue;
+      if (dirTmp.dpad || mag > best) { best = mag; bestDpad = dirTmp.dpad; mv.x = dirTmp.x; mv.y = dirTmp.y; }
+    }
+    return btn;
+  }
+  function padDir(pad, mv) {
+    var A = pad.axes || [], dx = 0, dy = 0, std = pad.mapping === 'standard';
+    if (std) {
+      if (isPressed(pad, 12)) dy += 1;
+      if (isPressed(pad, 13)) dy -= 1;
+      if (isPressed(pad, 14)) dx -= 1;
+      if (isPressed(pad, 15)) dx += 1;
+    } else {
+      var rk = pad.index + ':' + pad.id, rest = padRest[rk] || (padRest[rk] = { hat67: false, hat9: false });
+      // a hat on axes 6/7 (-1/0/1), trusted once both have been seen resting at 0 together (never a trigger resting
+      // at -1); re-checked every poll until then, so a pad that first shows up with its hat pressed still gets it
+      if (!rest.hat67 && A.length >= 8 && Math.abs(A[6] || 0) < 0.01 && Math.abs(A[7] || 0) < 0.01) rest.hat67 = true;
+      if (rest.hat67) {
+        if (Math.abs(A[6] || 0) > 0.5) dx = A[6] > 0 ? 1 : -1;
+        if (Math.abs(A[7] || 0) > 0.5) dy = A[7] > 0 ? -1 : 1;
+      }
+      // a POV hat on axis 9: -1 up, then clockwise in steps of 2/7; about 1.29 (out of range) at rest. Trusted once
+      // that out-of-range rest has been seen (a slider or pressure axis resting at -1 never shows it)
+      if (A.length >= 10 && !rest.hat9 && (+A[9] || 0) > 1.05) rest.hat9 = true;
+      if (!dx && !dy && rest.hat9) {
+        var h = +A[9] || 0, s = Math.round((h + 1) * 3.5);
+        if (s >= 0 && s <= 7 && Math.abs(h - (-1 + s * 2 / 7)) < 0.05) { dx = HAT[s][0]; dy = HAT[s][1]; }
+      }
+    }
+    mv.dpad = !!(dx || dy);
+    if (mv.dpad) { mv.x = dx; mv.y = dy; return; }
+    var ax = A[0] || 0, ay = A[1] || 0;
+    mv.x = Math.abs(ax) > 0.2 ? ax : 0;
+    mv.y = Math.abs(ay) > 0.2 ? -ay : 0;
+  }
 
   function holdStart() { return enterAt || chipHoldAt; }
   function emit(type, action, source) {
@@ -136,10 +204,9 @@
     listeners.key.slice().forEach(function (fn) { try { fn(e.code || '', isDown, info); } catch (err) { JG.error('input.key', err); } });
   }
   function isPressed(pad, i) { var b = pad.buttons[i]; return !!(b && (b.pressed || b.value > 0.5)); }
-  function padButton(pad, i, action) {
-    var p = isPressed(pad, i);
-    if (p && !padPrev[i]) { down[action] = true; input.inject(action, 'gamepad'); }
-    if (!p && padPrev[i]) { down[action] = false; emit('release', action, 'gamepad'); }
+  function padButton(p, i, action) {
+    if (p && !padPrev[i] && !padGrab) { down[action] = true; input.inject(action, 'gamepad'); }
+    if (!p && padPrev[i]) { if (down[action]) { down[action] = false; emit('release', action, 'gamepad'); } }
     padPrev[i] = p;
   }
   function editable(t) { return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable); }

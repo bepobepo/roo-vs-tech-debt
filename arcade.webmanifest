@@ -1,0 +1,17 @@
+{
+  "id": "arcade",
+  "name": "ORG-LAND BRAWL",
+  "short_name": "Roo Brawl",
+  "description": "Roo vs. Tech Debt's beat-'em-up as an office arcade: it loops its own title and fight forever.",
+  "start_url": "./#arcade",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0C0E1C",
+  "theme_color": "#0C0E1C",
+  "icons": [
+    { "src": "assets/img/arcade-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/arcade-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/arcade-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -53,6 +53,8 @@
     (handlers[name] = handlers[name] || []).push(fn);
     return function off() { var l = handlers[name]; if (l) { var i = l.indexOf(fn); if (i >= 0) l.splice(i, 1); } };
   };
+  /** how many JG.on handlers are registered (tests: nothing accumulates across mini-game runs) */
+  JG.handlerCount = function () { var n = 0; Object.keys(handlers).forEach(function (k) { n += handlers[k].length; }); return n; };
   JG.emit = function (name) {
     var args = [].slice.call(arguments, 1), l = handlers[name];
     if (!l) return;
@@ -125,6 +127,7 @@
     skipHoldSec: 0.5,        // hold Enter 0.5 s
     walkSpeed: 2.2, runSpeed: 4.0,
     brawlCap: 540,           // ORG-LAND BRAWL: game-clock seconds until "JUNE STEPS IN" ends the run (9:00; tests shorten it)
+    arcade: false,           // #arcade: the office kiosk loop (site/js/story/arcade.js): fight title, fight, fresh title, forever
     brawlDirect: false       // #brawl: after the title, go straight to the montage and into the fight (one shot; the title's start
                              // clears it and hands w.flags.brawlDirect to the montage)
   }, JG.config || {});
@@ -191,6 +194,9 @@
       rank1: 'INTERN WITH A BROOM', rank2: 'SOLID ADMIN', rank3: 'ORG WHISPERER',
       winHandoff: 'In the real org, June does the punching. Back to the desk.',
       winContinue: 'PRESS J TO GET BACK TO WORK', winContinueTouch: 'TAP TO GET BACK TO WORK',
+      // #arcade (the office kiosk: a TV and a USB controller): controller wording instead of key caps
+      arcade: { start: 'PRESS ANY BUTTON', winContinue: 'PRESS ANY BUTTON TO PLAY AGAIN', pauseKeys: 'START: KEEP PLAYING   SELECT: QUIT',
+        caps: { move: 'D-PAD', fight: 'A / B', pause: 'START' }, keys: { move: 'MOVE', fight: 'FIGHT', pause: 'PAUSE' } },
       monsters: { oldFields: 'Old Fields', unusedAuto: 'Unused Automations', messyReports: 'Messy Reports', missingAuto: 'Missing Automations',
         dupRecords: 'Duplicate Records', shadowSheets: 'Shadow Spreadsheets', slowProc: 'Slow Processes', redTape: 'Red Tape',
         ghostUsers: 'Ghost Users', quickFix: 'Quick Fixes', techDebt: 'Technical Debt' }

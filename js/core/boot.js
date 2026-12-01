@@ -6,7 +6,7 @@
  * JG.gameMain: boot config (JG.debug.readBoot: __JG_BOOT and the hash) -> JG.stubs.install() -> ui/input/audio init ->
  * title cover with a loading bar (the button enables when assets are ready, or after 6 s) -> preload (JG.manifest
  * GLBs, fonts, audio capped at 5 s, LEDGER.json for __game.assets) -> kit, camera, loop, world -> director.start()
- * (the 'title' beat, or the beat named by __JG_BOOT.beat / #<beatId>) -> __game.ready = true.
+ * (the 'title' beat, or the beat named by __JG_BOOT.beat / #<beatId>, or 'arcade' for #arcade) -> __game.ready = true.
  * A click on the title before the director runs unlocks audio inside the gesture and is remembered
  * (JG.boot.started), so the title beat continues at once. */
 (function () {
@@ -48,12 +48,19 @@
     var cfg = JG.debug.readBoot();
     // #brawl, the shareable link: the title still shows (its click unlocks sound and starts things when the player is
     // ready), then the director goes straight to the montage and the fight. Never in auto mode; a named beat is dropped.
-    var brawlDirect = !!cfg.brawl && !cfg.auto;
-    if (brawlDirect) cfg.beat = null;
-    Object.assign(JG.config, { seed: cfg.seed, quality: cfg.quality || JG.config.quality, timeScale: cfg.timeScale, fixedStep: cfg.fixed, auto: cfg.auto || false, mute: !!cfg.mute, debug: !!cfg.debug, brawlDirect: brawlDirect });
+    // #arcade, the office kiosk (site/js/story/arcade.js): no title card and no story; the director starts at the
+    // 'arcade' beat (outside JG.STORY_ORDER), which loops ORG-LAND BRAWL's own title and fight forever. It wins over
+    // #brawl and a named beat; never in auto mode (a named 'arcade' beat is dropped there too).
+    var arcade = (!!cfg.arcade || cfg.beat === 'arcade') && !cfg.auto && !!(JG.beats && JG.beats.get('arcade'));
+    if (cfg.beat === 'arcade' && !arcade) cfg.beat = null;
+    var brawlDirect = !!cfg.brawl && !cfg.auto && !arcade;
+    if (arcade) cfg.beat = 'arcade';
+    else if (brawlDirect) cfg.beat = null;
+    Object.assign(JG.config, { seed: cfg.seed, quality: cfg.quality || JG.config.quality, timeScale: cfg.timeScale, fixedStep: cfg.fixed, auto: cfg.auto || false, mute: !!cfg.mute, debug: !!cfg.debug, brawlDirect: brawlDirect, arcade: arcade });
     JG.reseed(cfg.seed);
     var boot = JG.boot = { started: false, assetsReady: false, cfg: cfg };
     JG.stubs.install();
+    if (arcade && JG.arcade && JG.arcade.install) JG.arcade.install(root);
     root.setAttribute('data-phase', 'loading');
     JG.ui.init(root);
     JG.input.init(root);
@@ -76,7 +83,8 @@
     if (!cfg.beat) JG.input.on('press', function (a) { if (a === 'start' && boot.titleEnabled) boot.started = true; });
 
     Object.keys(BASE_ASSETS).forEach(function (k) { if (!JG.manifest.all()[k]) JG.manifest.add(k, BASE_ASSETS[k]); });
-    var manifest = JG.manifest.all(), names = Object.keys(manifest), done = 0;
+    // #arcade draws no 3D: none of the GLBs are fetched (boot time and memory on a small kiosk computer)
+    var manifest = JG.manifest.all(), names = arcade ? [] : Object.keys(manifest), done = 0;
     var jobs = names.map(function (name) {
       var one = {};
       one[name] = manifest[name];
@@ -94,7 +102,7 @@
       if (JG.ui.title.enable) JG.ui.title.enable();
       var kit = JG.kit = JG.makeKit({ seed: cfg.seed, quality: cfg.quality || undefined });
       JG.camera.init();
-      JG.loop.init(root, { quality: cfg.quality });
+      JG.loop.init(root, { quality: cfg.quality, optional: arcade }); // (#arcade still starts where WebGL cannot)
       kit.quality = JG.loop.quality;
       JG.world.init(kit);
       JG.loop.setFixed(cfg.fixed);

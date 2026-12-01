@@ -170,7 +170,12 @@
     }
   }
   /** one-shots play only on a running context (or a fresh one that has never run yet: it is about to resume) */
-  function canShoot() { var c = st.ctx; return !!c && (c.state === 'running' || (c.state === 'suspended' && !st.everRan && !st.userSuspended)); }
+  // #arcade (an unattended kiosk): only a running context. One that never runs (Chrome without the autoplay flag and
+  // only a gamepad: no gesture all day) would otherwise pin every started source forever on its frozen clock.
+  function canShoot() { var c = st.ctx; return !!c && (c.state === 'running' || (c.state === 'suspended' && !st.everRan && !st.userSuspended && !strict())); }
+  function strict() { return !!(JG.config && JG.config.arcade); }
+  /** music, ambience and loops start only once the context can play (arcade); elsewhere as before */
+  function canStart() { return !strict() || st.ctx.state === 'running'; }
   function ramp(param, v, sec) {
     var t = st.ctx.currentTime;
     try {
@@ -374,7 +379,7 @@
     var file = M.want === 'montage' ? montageBuffer() : slot && slot.decoded;
     var fallback = M.want === 'montageInstrumental' ? 'montage' : (M.want === 'ending' ? 'theme' : M.want);   // the end card's code-made theme plays if ending.mp3 is missing
     var ab = file || (M.want === 'intro' ? null : buffer('music', fallback));
-    if (!ab) return;
+    if (!ab || !canStart()) return;
     var vol = M.opts.volume === undefined ? 1 : M.opts.volume;
     // The recorded elevator ride and the two-pass headphone hook each have an authored ending.
     var oneShot = file && (M.want === 'elevator' || M.want === 'montage');
@@ -397,13 +402,13 @@
     if (!A.want) return;
     if (AMB_FILES[A.want]) { loadAmbFile(A.want); if (st.ambFile[A.want].state === 'loading') return; }
     var af = AMB_FILES[A.want] && st.ambFile[A.want].decoded, ab = af || buffer('ambience', A.want);
-    if (!ab) return;
+    if (!ab || !canStart()) return;
     var h = startSrc(ab, st.n.ambDuck, { loop: true, vol: 1, fade: A.fade || 0.5 });
     h.id = A.want; h.file = !!af;
     A.cur = h;
   }
   function syncLoops() {
-    if (!st.ctx) return;
+    if (!st.ctx || !canStart()) return;
     st.loops.forEach(function (l) {
       if (l.src) return;
       var ab = buffer('loop', l.id);
@@ -506,7 +511,7 @@
         var direct = (id === 'title' && JG.config && JG.config.brawlDirect) ||
           (id === 'montage' && JG.director && JG.director.flags && JG.director.flags.brawlDirect);
         if (id === 'desk-sit' || id === 'montage') { if (!direct) loadMontage(); loadMusicFile('montageInstrumental'); }
-        if (id === 'title' && direct) loadMusicFile('montageInstrumental'); // #brawl: the fight music
+        if ((id === 'title' && direct) || id === 'arcade') loadMusicFile('montageInstrumental'); // #brawl / #arcade: the fight music
         if ((id === 'title' && !direct) || id === 'rooftop-call') { loadMusicFile('intro'); loadAmbFile('roof'); }
         if (id === 'plaza-walk' || id === 'elevator-ride') loadMusicFile('elevator');
         if (id === 'window-exit' || id === 'subway-wink') loadMusicFile('ending');
@@ -574,7 +579,8 @@
       var T = st.T, live = st.vo.filter(function (e) { return e.end > T; });
       if (live.length !== st.vo.length) { st.vo = live; duck(); }
     }
-    if (st.oneShots.length > 32) st.oneShots = st.oneShots.filter(function (o) { return o.end > st.T - 5; });
+    // (the dropped ones are stopped: on a context that is not running they would otherwise stay started forever)
+    if (st.oneShots.length > 32) st.oneShots = st.oneShots.filter(function (o) { if (o.end > st.T - 5) return true; try { o.src.stop(); } catch (e) { /* ended */ } return false; });
     syncAll();
     // background renders: one job every other tick
     if (st.queue.length && (++st.qTick & 1) === 0) {
