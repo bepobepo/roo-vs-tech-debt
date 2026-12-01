@@ -27,10 +27,17 @@
       await w.until(function () { return go; });
       off();
       w.mark('start');
+      // #brawl (the shareable link): no intro track; from black straight to the montage, which starts the fight. The
+      // config flag is spent on this click either way; the intent travels to the montage as a director flag, which a
+      // flow entry keeps and every jump clears, so only this hand-off can start the fight unasked.
+      var direct = JG.config.brawlDirect && !w.auto;
+      JG.config.brawlDirect = false;
       // 2026-11-27: no theme sting here; the owner's gaming track starts on the click and carries on into rooftop-call
-      w.music('intro', { fadeIn: 0.3, volume: 0.8 });
+      if (!direct) w.music('intro', { fadeIn: 0.3, volume: 0.8 });
       await w.fadeOut(0.7);             // over the key art, then the call opens from black
       S.ui('title.hide');
+      // (auto turned on during the fade: the story as usual, since auto never sees the fight)
+      if (direct && !w.auto) { w.flags.brawlDirect = true; return 'montage'; }
     }
   });
 

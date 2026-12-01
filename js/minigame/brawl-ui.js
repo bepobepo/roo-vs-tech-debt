@@ -137,7 +137,8 @@
   }
   function release() { sheet = { promise: null, img: null, broken: false, settled: false }; }
   if (JG.on) {
-    JG.on('beat', function (id) { if (id === 'montage' && !(JG.director && JG.director.auto)) preload(); });
+    // the montage, or the title of a #brawl link (the fight follows it directly)
+    JG.on('beat', function (id) { if ((id === 'montage' || (id === 'title' && JG.config.brawlDirect)) && !(JG.director && JG.director.auto)) preload(); });
     JG.on('beat-exit', function (id) { if (id === 'montage' && !run) release(); });
   }
 

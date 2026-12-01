@@ -293,8 +293,59 @@
       sfx: ['hp_on'], shots: ['montage.bob', 'two-hours-later.close', 'desk-sit.monitor', 'montage.shoulder', 'montage.join']
     },
     play: async function (w) {
-      var S = K(), roo = w.actor('roo');
+      var S = K(), roo = w.actor('roo'), music = null;
+      var monitor = w.prop('monitor'), fadeSeconds = 0.45;
+      var brawl = JG.brawl && typeof JG.brawl.play === 'function' ? JG.brawl : null;
       deskMug(w);
+      w.onCancel(function () { roo.setMouth(0); if (music) music.stop(0.05); });
+      // ORG-LAND BRAWL in the takeover. It starts at the join press, so the 0.6 s push-in is already the mini-game's: the
+      // skip chip is hidden and hold-Enter cannot skip the fight just joined; an Esc during the push quits straight away.
+      async function fight() {
+        var outcome = await w.takeover({ id: 'brawl', mode: 'brawl' }, function (w2) {
+          var esc = false, offEsc = JG.input.on('key', function (code, down, info) {
+            if (down && !(info && info.repeat) && code === 'Escape') esc = true;
+          });
+          return w2.cam('montage.join', 0.6, 'inOutSine').then(function () {
+            offEsc();
+            return esc ? 'quit' : brawl.play(w2, { seed: JG.config.seed, cap: JG.config.brawlCap });
+          }, function (e) { offEsc(); throw e; });
+        });
+        w.mark('brawl-' + (outcome || 'error'));
+        w.cut('montage.shoulder');
+      }
+      // Keep the film on the screen as picture and music fade together into the time card.
+      async function finishMontage() {
+        w.mark('fix-finished');
+        S.ui('nowPlaying.hide');
+        w.music(null, { fade: fadeSeconds });
+        await w.fadeOut(fadeSeconds);
+      }
+      // #brawl, the shareable link (one shot, so a replay or a later jump plays the montage as usual): no song and no
+      // prompt; Roo is already at work with the film on the monitor, the instrumental plays and the fight starts. After
+      // it, the same tail as a joined fight, so the story runs on into "2 HOURS LATER". The title sets the flag only on
+      // its #brawl start and flows straight here; any jump in between clears it.
+      var direct = !!w.flags.brawlDirect;
+      delete w.flags.brawlDirect;
+      if (direct && brawl && !w.auto && monitor && monitor.videoState) {
+        // cleanSlate's ui.reset lifted the title's black cover before this beat's first frame; put it back at once so
+        // the fade-in below really comes from black, and drop the skip chip enter() just showed (the takeover hides it
+        // a moment later anyway)
+        S.ui('skip.hide');
+        await w.fadeOut(0);
+        S.attach(roo, 'headphones', 'head');
+        S.start(w, roo, 'seatedType', { fade: 0 });
+        S.start(w, roo, 'grooveBob', { additive: true, speed: 87 / 120 });
+        music = w.music('montageInstrumental', { restart: true, fadeIn: 0.3 });
+        S.ui('nowPlaying.show', T('nowPlaying'));
+        w.cut('montage.shoulder');
+        await w.setScene({ monitor: 'video' });
+        w.mark('fix-video');
+        w.mark('brawl-direct');
+        await w.fadeIn(0.35);
+        await fight();
+        await finishMontage();
+        return;
+      }
       w.cut('montage.bob');
       w.mark('montage');
       w.look(roo, 'camera');
@@ -304,8 +355,8 @@
       await w.wait(0.45);
       S.attach(roo, 'headphones', 'head');
       w.sfx('hp_on');
-      var music = w.music('montage', { restart: true }), songStart = JG.clock.t;
-      w.onCancel(function () { roo.setMouth(0); if (music) music.stop(0.05); });
+      music = w.music('montage', { restart: true });
+      var songStart = JG.clock.t;
       function songPosition() {
         return JG.audio.music.position ? JG.audio.music.position('montage') : null;
       }
@@ -345,7 +396,6 @@
       w.mark('fix-prompt');
       await w.choose({ options: [{ action: 'x', alternate: 'y', text: T('prompts.fix'), primary: true }] });
       await w.cam('montage.shoulder', 0.8, 'inOutSine');
-      var monitor = w.prop('monitor'), fadeSeconds = 0.45;
       if (monitor && monitor.videoState) {
         await w.setScene({ monitor: 'video' });
         w.mark('fix-video');
@@ -359,32 +409,15 @@
         // ORG-LAND BRAWL: while the film plays, an optional chip offers the mini-game (never in auto mode). Ignored,
         // the film ends and the story runs on exactly as before; joined, the camera pushes into the monitor and the
         // mini-game takes the screen until it ends (win, assist, timeout, idle, quit or error), then the same tail.
-        var brawl = JG.brawl && typeof JG.brawl.play === 'function' ? JG.brawl : null;
         var how = brawl ? await w.race(filmEnds, function (w2) {
           return w2.offer({ action: 'y', text: T('prompts.join'), pulse: true }).then(function () { return 'join'; });
         }) : await filmEnds(w);
         if (how === 'join') {
           w.mark('brawl-join');
-          // the takeover starts at the join press, so the 0.6 s push-in is already the mini-game's: the skip chip is
-          // hidden and hold-Enter cannot skip the fight just joined; an Esc during the push quits straight away
-          var outcome = await w.takeover({ id: 'brawl', mode: 'brawl' }, function (w2) {
-            var esc = false, offEsc = JG.input.on('key', function (code, down, info) {
-              if (down && !(info && info.repeat) && code === 'Escape') esc = true;
-            });
-            return w2.cam('montage.join', 0.6, 'inOutSine').then(function () {
-              offEsc();
-              return esc ? 'quit' : brawl.play(w2, { seed: JG.config.seed, cap: JG.config.brawlCap });
-            }, function (e) { offEsc(); throw e; });
-          });
-          w.mark('brawl-' + (outcome || 'error'));
-          w.cut('montage.shoulder');
+          await fight();
         }
       }
-      // Keep the film on the screen as picture and music fade together into the time card.
-      w.mark('fix-finished');
-      S.ui('nowPlaying.hide');
-      w.music(null, { fade: fadeSeconds });
-      await w.fadeOut(fadeSeconds);
+      await finishMontage();
     }
   });
 

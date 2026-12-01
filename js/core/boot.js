@@ -46,7 +46,11 @@
 
   JG.gameMain = function (root) {
     var cfg = JG.debug.readBoot();
-    Object.assign(JG.config, { seed: cfg.seed, quality: cfg.quality || JG.config.quality, timeScale: cfg.timeScale, fixedStep: cfg.fixed, auto: cfg.auto || false, mute: !!cfg.mute, debug: !!cfg.debug });
+    // #brawl, the shareable link: the title still shows (its click unlocks sound and starts things when the player is
+    // ready), then the director goes straight to the montage and the fight. Never in auto mode; a named beat is dropped.
+    var brawlDirect = !!cfg.brawl && !cfg.auto;
+    if (brawlDirect) cfg.beat = null;
+    Object.assign(JG.config, { seed: cfg.seed, quality: cfg.quality || JG.config.quality, timeScale: cfg.timeScale, fixedStep: cfg.fixed, auto: cfg.auto || false, mute: !!cfg.mute, debug: !!cfg.debug, brawlDirect: brawlDirect });
     JG.reseed(cfg.seed);
     var boot = JG.boot = { started: false, assetsReady: false, cfg: cfg };
     JG.stubs.install();

@@ -500,8 +500,14 @@
       });
       // the montage file decodes lazily from desk-sit (or a jump to the beats that use it)
       JG.on('beat', function (id) {
-        if (id === 'desk-sit' || id === 'montage') { loadMontage(); loadMusicFile('montageInstrumental'); }
-        if (id === 'title' || id === 'rooftop-call') { loadMusicFile('intro'); loadAmbFile('roof'); }
+        // #brawl: the title hands straight to the montage's fight (config flag on the title, director flag on the
+        // montage), so the intro, the roof air and the montage song are never heard there; on a phone they would only
+        // compete with the fight's atlas and music for the first seconds of bandwidth
+        var direct = (id === 'title' && JG.config && JG.config.brawlDirect) ||
+          (id === 'montage' && JG.director && JG.director.flags && JG.director.flags.brawlDirect);
+        if (id === 'desk-sit' || id === 'montage') { if (!direct) loadMontage(); loadMusicFile('montageInstrumental'); }
+        if (id === 'title' && direct) loadMusicFile('montageInstrumental'); // #brawl: the fight music
+        if ((id === 'title' && !direct) || id === 'rooftop-call') { loadMusicFile('intro'); loadAmbFile('roof'); }
         if (id === 'plaza-walk' || id === 'elevator-ride') loadMusicFile('elevator');
         if (id === 'window-exit' || id === 'subway-wink') loadMusicFile('ending');
         if (id === 'rooftop-walk' || id === 'rooftop-jump' || id === 'street-subway') loadAmbFile('street');

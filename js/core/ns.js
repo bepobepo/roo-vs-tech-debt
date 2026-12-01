@@ -124,7 +124,9 @@
     armSec: 0.3,             // presses arm 300 ms after a prompt shows
     skipHoldSec: 0.5,        // hold Enter 0.5 s
     walkSpeed: 2.2, runSpeed: 4.0,
-    brawlCap: 540            // ORG-LAND BRAWL: game-clock seconds until "JUNE STEPS IN" ends the run (9:00; tests shorten it)
+    brawlCap: 540,           // ORG-LAND BRAWL: game-clock seconds until "JUNE STEPS IN" ends the run (9:00; tests shorten it)
+    brawlDirect: false       // #brawl: after the title, go straight to the montage and into the fight (one shot; the title's start
+                             // clears it and hands w.flags.brawlDirect to the montage)
   }, JG.config || {});
 
   // ---------- asset manifest (names are JG.assets names; boot loads them all before the director starts) ----------
