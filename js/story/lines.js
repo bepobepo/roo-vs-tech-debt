@@ -128,7 +128,7 @@
       stageClear: 'STAGE CLEAR', bossWarn: 'HERE COMES TECHNICAL DEBT', bossPhase2: 'SCOPE CREEP!', bossPhase3: 'CORE EXPOSED!',
       breakTitle: 'COFFEE BREAK', breakSub: 'Back in a sip.', assist: 'JUNE ASSIST', sweep: 'JUNE STEPS IN',
       pauseTitle: 'PAUSED', pauseResume: 'KEEP PLAYING', pauseQuit: 'QUIT', pauseKeys: 'J: KEEP PLAYING   ESC: QUIT',
-      hits: ['POW!', 'BAM!', 'WHAM!'], block: 'NOPE!',
+      hits: ['POW!', 'BAM!', 'WHAM!'], block: 'NOPE!', mash: 'MASH!',
       winTitle: 'ORG CLEANED UP!', winTitleAssist: 'JUNE FINISHED THE JOB', winHours: 'HOURS SAVED', winMonsters: 'MONSTERS CLEANED UP',
       winBreaks: 'COFFEE BREAKS', winTime: 'TIME',
       rank1: 'INTERN WITH A BROOM', rank2: 'SOLID ADMIN', rank3: 'ORG WHISPERER',
@@ -139,7 +139,7 @@
         caps: { move: 'D-PAD', fight: 'A / B', pause: 'START' }, keys: { move: 'MOVE', fight: 'FIGHT', pause: 'PAUSE' } },
       monsters: { oldFields: 'Old Fields', unusedAuto: 'Unused Automations', messyReports: 'Messy Reports', missingAuto: 'Missing Automations',
         dupRecords: 'Duplicate Records', shadowSheets: 'Shadow Spreadsheets', slowProc: 'Slow Processes', redTape: 'Red Tape',
-        ghostUsers: 'Ghost Users', quickFix: 'Quick Fixes', techDebt: 'Technical Debt' }
+        ghostUsers: 'Ghost Users', quickFix: 'Quick Fixes', techDebt: 'Technical Debt', vendorLock: 'Vendor Lock' }
     },
     // story-only strings (not in TEXT_DEFAULTS): what Roo types into the browser at the desk
     typedUrl: 'june.ai'

@@ -1,5 +1,5 @@
 /* JG.brawlArt: everything ORG-LAND BRAWL draws on its canvas (plan Stage 2 "Art"; DESIGN.md sections 2, 4 and 5):
- * the parallax ORG-LAND backdrop, Roo (sprite atlas or code-drawn fallback), the eleven monsters with names and
+ * the parallax ORG-LAND backdrop, Roo (sprite atlas or code-drawn fallback), the twelve monsters with names and
  * health bars, pickups, projectiles, telegraph zones, hit words and confetti, the HUD, banners, hints, the GO arrow,
  * the June assist flash and the title, coffee-break, pause and win cards. Classic IIFE; no DOM or THREE at load (the
  * offscreen canvases are made on the first draw). It only draws what a snapshot says (JG.brawlCore.snapshot()); it
@@ -33,7 +33,12 @@
  * Optional snapshot fields read defensively (listed in the brawl scratch INTERFACE-CHANGES.md): foe.half / foe.scale
  * (Duplicate Records halves), foe.shield === false (Red Tape's dropped shield), foe.block or act 'block' (NOPE!),
  * foe.phase, foe.exposed or act 'stuck' (boss core glow), fx.words [{x, z, y, word, t, big}], fx.bright (stage 4
- * crossfade 0..1). Zones: {kind, x, z, w, d, t} with x, z the centre, w the extent in x, d the extent in z. */
+ * crossfade 0..1). Zones: {kind, x, z, w, d, t} with x, z the centre, w the extent in x, d the extent in z.
+ * Vendor Lock (added 2026-12-11): a brass padlock with a silver shackle, a keyhole mouth, stubby legs and a coiled chain;
+ * the cast tell pops the shackle and whirls the chain overhead; shots of kind 'chain' (with `from`) are drawn as a chain
+ * from its hand to the flying head; roo.act 'locked' (roo.lock {n, need, by}) holds Roo's hurt frame under chain wraps
+ * and a small chest padlock that cracks with each mash, the chain run back to Vendor Lock, and a pulsing MASH! label
+ * (brawl.mash) with one pip per press; its KO springs the shackle open and tips the padlock over. */
 (function () {
   'use strict';
   var JG = window.JG = window.JG || {};
@@ -41,7 +46,8 @@
   var INK = '#111', PAPER = '#FFF8E7', BLUE = '#1F4FD8', YELLOW = '#FFD21F', MAGENTA = '#E0218A';
   var DISPLAY = 'Bangers, "Comic Neue", Impact, sans-serif', COMIC = '"Comic Neue", "Comic Sans MS", sans-serif';
   var SIZES = { oldFields: [40, 44], unusedAuto: [36, 50], messyReports: [46, 46], missingAuto: [48, 48], dupRecords: [38, 36],
-    shadowSheets: [34, 48], slowProc: [62, 70], redTape: [40, 52], ghostUsers: [26, 30], quickFix: [18, 16], techDebt: [150, 120] };
+    shadowSheets: [34, 48], slowProc: [62, 70], redTape: [40, 52], ghostUsers: [26, 30], quickFix: [18, 16], techDebt: [150, 120],
+    vendorLock: [44, 54] };
   var STAGE_IDS = ['gate', 'gardens', 'falls', 'core'];
   // Roo palette (the film's hero): tan fur, blue suit, yellow gloves and boots, magenta cape
   var FUR = '#C98A4B', FUR_L = '#E8B983', FUR_D = '#9E6834', SUIT = '#2457E0', SUIT_D = '#173AA8', GLOVE = '#FFD21F',
@@ -489,6 +495,24 @@
       for (var x = -14; x < 12; x += 3.2) { c.moveTo(x, -4); c.lineTo(x + 8, -14); } c.stroke(); c.restore();
       strip(); inkIt(c, 1.4);
       ellipse(c, 6.8, -9, 1.8, 2.2); c.lineWidth = 0.8; c.strokeStyle = INK; c.stroke();
+    }],
+    // Vendor Lock's padlock body (the shackle, eyes, legs and chain are live): brass, a blue key plate, a keyhole mouth
+    vendorLock: [-21, -41, 42, 37, function (c) {
+      rr(c, -18.5, -38.5, 37, 32, 7.5);
+      var g = c.createLinearGradient(0, -38.5, 0, -6.5); g.addColorStop(0, '#FFE45C'); g.addColorStop(0.55, YELLOW); g.addColorStop(1, '#D9A90F');
+      c.fillStyle = g; c.fill();
+      c.save(); rr(c, -18.5, -38.5, 37, 32, 7.5); c.clip();
+      c.fillStyle = 'rgba(160,110,10,.35)'; c.fillRect(-19, -12.5, 38, 7);
+      c.fillStyle = 'rgba(255,255,255,.45)'; rr(c, -15.5, -35.5, 5, 18, 2.5); c.fill();
+      c.restore();
+      rr(c, -18.5, -38.5, 37, 32, 7.5); inkIt(c, 2.2);
+      // the key plate and its rivets
+      rr(c, -7.5, -25.5, 15, 17, 4); fillInk(c, BLUE, 1.3);
+      [[-14.5, -34.5], [14.5, -34.5], [-14.5, -10.5], [14.5, -10.5]].forEach(function (p) { circle(c, p[0], p[1], 1.3); fillInk(c, '#E8B92A', 0.7); });
+      // the keyhole (its mouth)
+      circle(c, 0, -19.5, 3.6); c.fillStyle = INK; c.fill();
+      c.beginPath(); c.moveTo(-1.9, -18); c.lineTo(1.9, -18); c.lineTo(3, -11.5); c.lineTo(-3, -11.5); c.closePath(); c.fill();
+      circle(c, -1, -20.6, 0.9); c.fillStyle = 'rgba(255,255,255,.55)'; c.fill();
     }],
     techDebt: [-82, -126, 164, 128, function (c, R) {
       var i, k;
@@ -1047,11 +1071,88 @@
         ctx.restore();
         return;
       }
+      if (type === 'vendorLock') { padlock(ctx, f, s, flash); return; }
       if (type === 'techDebt') { boss(ctx, f, s); return; }
       // unknown type: a generic blob with eyes
       var R = roster(type);
       ellipse(ctx, 0, -R.h / 2, R.w / 2, R.h / 2); fillInk(ctx, flash ? '#fff' : '#2A2440', 2);
       eyes(ctx, [[-5, -R.h * 0.65, 3.6, -1], [5, -R.h * 0.65, 3.6, 1]], mode, look, t);
+    }
+    /* Vendor Lock: tele 'cast' pops the shackle and whirls the chain overhead; 'attack' 'chain' / 'reel' holds the chain
+     * out in front (the long run is drawn in world space by chainRun); tele / attack 'slam' rears up and drops; dizzy or
+     * exposed leaves the shackle hanging open; KO springs it fully open and tips the padlock over backwards */
+    function chainLinks(ctx, pts, lw) {
+      // a run of oval links along a polyline, alternating face-on and edge-on
+      var k = 0, i, step = 3.6;
+      for (i = 1; i < pts.length; i++) {
+        var x0 = pts[i - 1][0], y0 = pts[i - 1][1], dx = pts[i][0] - x0, dy = pts[i][1] - y0, L = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        for (var d = 0; d < L; d += step, k++) {
+          ctx.save(); ctx.translate(x0 + dx * d / L, y0 + dy * d / L); ctx.rotate(a);
+          if (k % 2) { ctx.beginPath(); ctx.moveTo(-2.2, 0); ctx.lineTo(2.2, 0); ctx.lineWidth = (lw || 1) * 2.6; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = (lw || 1) * 1.2; ctx.strokeStyle = '#C9CCD6'; ctx.stroke(); }
+          else { ellipse(ctx, 0, 0, 2.5, 1.6); ctx.lineWidth = (lw || 1) * 2.4; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = (lw || 1) * 1.1; ctx.strokeStyle = '#E6E8EE'; ctx.stroke(); }
+          ctx.restore();
+        }
+      }
+    }
+    function shackle(ctx, open, lift, flash) {
+      // the arch, pivoting on its right leg (10, -38) as it opens
+      ctx.save(); ctx.translate(10, -38 - lift); ctx.rotate(-open); ctx.translate(-10, 38);
+      ctx.beginPath(); ctx.moveTo(-10, -36); ctx.lineTo(-10, -45); ctx.arc(0, -45, 10, Math.PI, 0); ctx.lineTo(10, -36);
+      ctx.lineCap = 'butt'; ctx.lineWidth = 7.4; ctx.strokeStyle = INK; ctx.stroke();
+      ctx.lineWidth = 4.6; ctx.strokeStyle = flash ? '#fff' : '#C9CCD6'; ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -45, 10.6, Math.PI * 1.1, Math.PI * 1.55); ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.stroke();
+      ctx.lineCap = 'round';
+      ctx.restore();
+    }
+    function padlock(ctx, f, s, flash) {
+      var t = s.t, a = f.act, aT = f.actT || 0, k = f.tele, i, mode = s.mode;
+      var cast = a === 'tele' && k === 'cast', slamT = a === 'tele' && k === 'slam', slamA = a === 'attack' && k === 'slam';
+      var out = a === 'attack' && (k === 'chain' || k === 'reel'), ko = a === 'ko', dazed = a === 'dizzy' || f.exposed;
+      var walking = a === 'walk' || (a === 'attack' && k === 'reel');
+      if (ko) { var tip = ease(clamp(aT / 14, 0, 1)); ctx.translate(-18, 0); ctx.rotate(-tip * 1.45); ctx.translate(18, 0); }
+      // the slam: rear up through the wind-up, drop and squash on the hit
+      var rear = slamT ? ease(aT / 14) : 0, drop = slamA ? Math.max(0, 1 - aT / 10) : 0;
+      ctx.save(); ctx.translate(0, -8 * rear); ctx.scale(1 + 0.18 * drop, 1 - 0.16 * drop + 0.06 * rear);
+      // stubby legs
+      var st = walking ? Math.sin(t * 12 + f.id) : 0;
+      [[-8, st], [8, -st]].forEach(function (L) {
+        var lift = Math.max(0, L[1]) * 2.4;
+        rr(ctx, L[0] - 3.4, -8 - lift, 6.8, 7.6, 2); fillInk(ctx, BLUE, 1.4);
+        rr(ctx, L[0] - 4.6 + L[1] * 1.2, -2.8 - lift, 9.2, 3.4, 1.6); fillInk(ctx, INK, 0.8);
+      });
+      // the coiled chain at its back (idle / walking); whirled overhead in the tell; held out front when thrown
+      if (cast) {
+        // (whirled out at its front, shoulder high, clear of the name label over its head)
+        var spin = t * 16, cx = 25, cy = -44 - 3 * ease(aT / 10), rad = 8 + 3 * ease(aT / 12), pts = [[15, -24], [19, -34]];
+        for (i = 0; i <= 10; i++) { var an = spin + i * 0.55; pts.push([cx + Math.cos(an) * rad * 0.55, cy + Math.sin(an) * rad]); }
+        chainLinks(ctx, pts, 1);
+        var ea = spin + 5.5; circle(ctx, cx + Math.cos(ea) * rad * 0.55, cy + Math.sin(ea) * rad, 2.6); fillInk(ctx, '#C9CCD6', 1.3);
+        // swish marks around the whirl
+        ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.lineWidth = 1.2;
+        for (i = 0; i < 3; i++) { var sa = spin * 0.7 + i * 2.1; ctx.beginPath(); ctx.ellipse(cx, cy, (rad + 4) * 0.55, rad + 4, 0, sa, sa + 0.8); ctx.stroke(); }
+      } else if (!out) {
+        var sw = Math.sin(t * 3 + f.id) * (walking ? 2.2 : 0.8);
+        chainLinks(ctx, [[-17, -27], [-22 + sw * 0.3, -19], [-23 + sw, -9], [-19 + sw, -4], [-15, -9]], 1);
+        circle(ctx, -15, -9, 2.2); fillInk(ctx, '#C9CCD6', 1.2);
+      }
+      // the shackle: popped in the tell and while dazed, fully open in a KO
+      var pop = cast ? ease(aT / 8) : 0, open = ko ? 1.2 * ease(clamp(aT / 6, 0, 1)) : dazed ? 0.55 + 0.08 * Math.sin(t * 9) : cast ? 0.3 * pop : 0;
+      var lift = ko ? 6 : dazed ? 5 : 7 * pop + (cast ? Math.abs(Math.sin(t * 22)) * 1.2 : 0);
+      shackle(ctx, open, lift, flash);
+      drawTex(ctx, tex('vendorLock')); if (flash) drawFlash(ctx, flashTex('vendorLock'));
+      if (out) {
+        // the chain leaves its front, under the key plate
+        rr(ctx, 13, -27, 7, 6, 2); fillInk(ctx, '#C9CCD6', 1.2);
+      }
+      eyes(ctx, [[-7, -31.5, 4.4, -1], [7, -31.5, 4.4, 1]], mode, s.look, t);
+      ctx.restore();
+    }
+    // the chain in the world: from Vendor Lock's front (its hand) to (x2, y2), sagging a little, in screen units
+    function chainRun(ctx, f, camX, x2, y2, taut) {
+      var hx = f.x - camX + (f.face || 1) * 17, hy = 150 + f.z - (f.y || 0) - 24;
+      var mx = (hx + x2) / 2, my = Math.max(hy, y2) + (taut ? 3 : 9), pts = [], n = 10;
+      for (var i = 0; i <= n; i++) { var q = i / n, a = (1 - q) * (1 - q), b = 2 * (1 - q) * q, c = q * q; pts.push([a * hx + b * mx + c * x2, a * hy + b * my + c * y2]); }
+      chainLinks(ctx, pts, 1);
     }
     function bossPhase(f) { if (f.phase >= 1) return f.phase; var k = f.hp / (f.hpMax || 1); return k > 0.6 ? 1 : k > 0.25 ? 2 : 3; }
     function boss(ctx, f, s) {
@@ -1120,6 +1221,9 @@
     /** one monster at its feet position (sx, sy); collects KO words and confetti in `post` */
     /* a knocked-down monster lies along -dir from its feet (about 0.9 h + 0.2 w long): near a screen edge the drawing is
      * slid inward so the whole stack stays on screen (vw unknown: no shift) */
+    // u over the roster height that a monster's art can reach: Vendor Lock's shackle pops about 8 u in the cast tell and
+    // rears about 11 u in the slam wind-up, so its name and bar sit above that (the tell stays in sight)
+    var HEAD_ROOM = { vendorLock: 14 };
     function scaleOf(f) { return f.type === 'dupRecords' && (f.half || f.small) ? 0.68 : f.scale > 0 ? f.scale : 1; }
     function lieReach(f) { var R = roster(f.type), sc = scaleOf(f); return R.h * sc * 0.9 + R.w * sc * 0.2; }
     function lieShift(f, sx, vw, dir) {
@@ -1136,8 +1240,8 @@
         var dir = f.face || (roo && roo.x < f.x ? -1 : 1), x = sx + lieShift(f, sx, vw, dir), reach = lieReach(f), lh = w * 0.48 + h * 0.32;
         return dir > 0 ? { x: x - reach, y: sy - lh, w: reach + w * 0.35, h: lh } : { x: x - w * 0.35, y: sy - lh, w: reach + w * 0.35, h: lh };
       }
-      var bw = w * 0.86;
-      return { x: sx - bw / 2, y: sy - h, w: bw, h: h };
+      var bw = w * 0.86, head = HEAD_ROOM[f.type] || 0;
+      return { x: sx - bw / 2, y: sy - h - head, w: bw, h: h + head };
     }
     function drawFoe(ctx, f, s, post) {
       var R = roster(f.type), a = f.act, aT = f.actT || 0, dir = f.face || (s.roo && s.roo.x < f.x ? -1 : 1);
@@ -1147,8 +1251,12 @@
         var ko = clamp(1 - aT / 18, 0, 1);
         if (f.type === 'techDebt') { bossKO(ctx, f, s.t); ctx.restore(); return; }
         if (post) post.push({ kind: 'ko', x: s.sx, y: s.sy - R.h * 0.6, t: aT, id: f.id });
-        if (ko <= 0) { ctx.restore(); return; }
-        ctx.scale(1 + (1 - ko) * 0.5, ko);
+        // Vendor Lock tips over (padlock() turns it) and fades, instead of the squash
+        if (f.type === 'vendorLock') { ctx.globalAlpha = clamp(1 - (aT - 16) / 12, 0, 1); if (aT >= 28) { ctx.restore(); return; } }
+        else {
+          if (ko <= 0) { ctx.restore(); return; }
+          ctx.scale(1 + (1 - ko) * 0.5, ko);
+        }
       } else {
         if (a === 'tele') ctx.translate(Math.sin(s.t * 70 + f.id) * 0.7, 0);
         if (a === 'hurt') { ctx.translate(-dir * 2 * Math.max(0, 1 - aT / 10), 0); ctx.rotate(-dir * 0.14 * Math.max(0, 1 - aT / 14)); }
@@ -1167,6 +1275,7 @@
       }
       foeBody(ctx, f, { t: s.t, mode: eyeMode(f), look: look });
       ctx.restore();
+      ctx.globalAlpha = 1;
       if (a === 'dizzy') for (var i = 0; i < 3; i++) {
         var an = s.t * 4 + i * TAU / 3;
         star5(ctx, s.sx + Math.cos(an) * R.w * 0.32, s.sy - R.h - 5 + Math.sin(an) * 2.5, 2.6, s.t * 3); fillInk(ctx, YELLOW, 0.8);
@@ -1175,15 +1284,19 @@
     function drawRoo(ctx, R, sx, sy, t, tick) {
       // no blink while he kneels (nothing can hit him then); dizzy stars over his head instead
       if (R.inv > 0 && R.act !== 'ko' && Math.floor((tick || 0) / 4) % 2) ctx.globalAlpha = 0.4;
-      var an = sheet && image && sheet.anims ? (sheet.anims[R.act] || sheet.anims.idle) : null;
+      // chained by Vendor Lock: the hurt pose held (its middle frame), straining a little against the chain
+      var locked = R.act === 'locked', act = locked ? 'hurt' : R.act, actT = locked ? 5 : R.actT || 0;
+      if (locked) sx += Math.sin(t * 31) * 0.5;
+      var an = sheet && image && sheet.anims ? (sheet.anims[act] || sheet.anims.idle) : null;
       if (an) {
-        var useL = R.face < 0 && an.L && an.L.length, frames = useL ? an.L : an.R, fr = frames && frames[frameIndex(an, R.act, R.actT || 0)], ppu = sheet.ppu || 2.667;
+        var useL = R.face < 0 && an.L && an.L.length, frames = useL ? an.L : an.R, fr = frames && frames[frameIndex(an, act, actT)], ppu = sheet.ppu || 2.667;
         if (fr) {
           if (R.face < 0 && !useL) { ctx.save(); ctx.translate(sx, sy); ctx.scale(-1, 1); di(ctx, image, fr[0], fr[1], fr[2], fr[3], fr[4] / ppu, fr[5] / ppu, fr[2] / ppu, fr[3] / ppu); ctx.restore(); }
           else di(ctx, image, fr[0], fr[1], fr[2], fr[3], sx + fr[4] / ppu, sy + fr[5] / ppu, fr[2] / ppu, fr[3] / ppu);
         }
-      } else { ctx.save(); ctx.translate(sx, sy); codeRoo(ctx, R.act || 'idle', R.actT || 0, t, R.face || 1); ctx.restore(); }
+      } else { ctx.save(); ctx.translate(sx, sy); codeRoo(ctx, act || 'idle', actT, t, R.face || 1); ctx.restore(); }
       ctx.globalAlpha = 1;
+      if (locked) lockWraps(ctx, R, sx, sy, t);
       if (R.act === 'ko' && an) for (var si = 0; si < 3; si++) {
         var sa = t * 4 + si * TAU / 3;
         star5(ctx, sx + Math.cos(sa) * 10, sy - 62 + Math.sin(sa) * 3, 2.8, t * 3); fillInk(ctx, YELLOW, 0.8);
@@ -1192,6 +1305,52 @@
         var k = (R.actT || 0) / 8; star5(ctx, sx + (R.face || 1) * 8, sy - 44, 6 + k * 5, 0.3); ctx.fillStyle = 'rgba(255,255,255,' + (0.9 * (1 - k)).toFixed(2) + ')'; ctx.fill();
         ctx.lineWidth = 1.2; ctx.strokeStyle = 'rgba(17,17,17,' + (1 - k).toFixed(2) + ')'; ctx.stroke();
       }
+    }
+    /** the chain wrapped round a locked Roo (front halves of three loops) and the small padlock on his chest, cracking
+     *  with every mash (roo.lock.n of roo.lock.need) */
+    function lockWraps(ctx, R, sx, sy, t) {
+      var L = R.lock || { n: 0, need: 6 }, face = R.face || 1, i;
+      [[-22, 13, 0.18], [-34, 12, -0.12], [-45, 10, 0.1]].forEach(function (w) {
+        var pts = [];
+        for (i = 0; i <= 8; i++) { var a = Math.PI * i / 8; pts.push([sx + Math.cos(a) * w[1], sy + w[0] + Math.sin(a) * 3.2 + Math.cos(a) * w[1] * w[2]]); }
+        chainLinks(ctx, pts, 0.9);
+      });
+      var px = sx + face * 3, py = sy - 33, k = clamp(L.n / (L.need || 6), 0, 1), jig = k > 0 ? Math.sin(t * 40) * 0.6 * k : 0;
+      ctx.save(); ctx.translate(px + jig, py); ctx.rotate(-0.12 * face);
+      ctx.beginPath(); ctx.arc(0, -3.2, 2.6, Math.PI, 0); ctx.lineWidth = 2.6; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 1.3; ctx.strokeStyle = '#C9CCD6'; ctx.stroke();
+      rr(ctx, -4, -3.4, 8, 6.6, 1.6); fillInk(ctx, YELLOW, 1.1);
+      circle(ctx, 0, -0.6, 0.9); ctx.fillStyle = INK; ctx.fill();
+      // cracks: one more zig-zag per mash
+      ctx.strokeStyle = INK; ctx.lineWidth = 0.7;
+      for (i = 0; i < Math.min(L.n, 6); i++) {
+        var cx2 = -3 + (i % 3) * 3, cy2 = i < 3 ? -3.2 : 3.1, d = i < 3 ? 1 : -1;
+        ctx.beginPath(); ctx.moveTo(cx2, cy2); ctx.lineTo(cx2 + 0.8, cy2 + d * 1.4); ctx.lineTo(cx2 - 0.4, cy2 + d * 2.3); ctx.lineTo(cx2 + 0.5, cy2 + d * 3.1); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    /** where MASH! goes over a locked Roo: {x, y, w, h} (the label rect, for labels() to avoid), px, y (text centre).
+     *  Held inside the screen, so Roo chained against either camera wall still shows the whole word and every pip */
+    function mashRect(ctx, R, sx, sy, view) {
+      var need = Math.max(1, (R.lock && R.lock.need) || 6), y = Math.max(view.portrait ? 16 : 40, sy - 96);
+      ctx.save(); ctx.font = font('400', 17, DISPLAY, view);
+      var half = Math.max(measure(ctx, T('brawl.mash')) * 1.1 / 2 + 3.5, (need - 1) * 7.5 / 2 + 4);
+      ctx.restore();
+      var px = clamp(sx, half + 4, view.w - half - 4);
+      return { x: px - half, y: y - 13, w: half * 2, h: 32, px: px, ty: y };
+    }
+    /** MASH! over a locked Roo: pulsing, with one pip per press needed (filled as he mashes); every input mode */
+    function mashPrompt(ctx, R, sx, sy, t, view, at) {
+      var L = R.lock || { n: 0, need: 6 }, need = Math.max(1, L.need || 6), n = clamp(L.n || 0, 0, need);
+      var M = at || mashRect(ctx, R, sx, sy, view), y = M.ty;
+      var pulse = 1 + 0.1 * Math.abs(Math.sin(t * 9)), s = T('brawl.mash');
+      sx = M.px;
+      ctx.save(); ctx.translate(sx, y); ctx.rotate(-0.06); ctx.scale(pulse, pulse);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = font('400', 17, DISPLAY, view);
+      ctx.lineJoin = 'round'; ctx.lineWidth = 6; ctx.strokeStyle = MAGENTA; ctx.strokeText(s, 1.5, 2);
+      outlined(ctx, s, 0, 0, YELLOW, 3.2);
+      ctx.restore();
+      var gap = 7.5, x0 = sx - (need - 1) * gap / 2;
+      for (var i = 0; i < need; i++) { circle(ctx, x0 + i * gap, y + 14, 2.7); fillInk(ctx, i < n ? YELLOW : 'rgba(255,255,255,.35)', 1.2); }
     }
     function frameIndex(an, act, actT) {
       var hold = an.hold || [], n = hold.length || (an.R || []).length || 1, total = 0, i;
@@ -1245,8 +1404,18 @@
       }
       ctx.restore();
     }
-    function shot(ctx, S, camX, t) {
+    function shot(ctx, S, camX, t, foes) {
       var x = S.x - camX, y = 150 + S.z - (S.y || 0);
+      if (S.kind === 'chain') {
+        // Vendor Lock's chain: the run from its hand, then the head (an open hook ring)
+        var o = null;
+        for (var i = 0; foes && i < foes.length; i++) if (foes[i].id === S.from) o = foes[i];
+        if (o) chainRun(ctx, o, camX, x, y, true);
+        ctx.save(); ctx.translate(x, y); ctx.rotate(t * 14);
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0.5, Math.PI * 2 - 0.2); ctx.lineWidth = 3.6; ctx.strokeStyle = INK; ctx.stroke(); ctx.lineWidth = 2; ctx.strokeStyle = '#C9CCD6'; ctx.stroke();
+        ctx.restore();
+        return;
+      }
       ctx.save(); ctx.translate(x, y);
       if (S.kind === 'gear') gear(ctx, 0, 0, 6, 8, t * 9 + S.id, '#8A4B2A');
       else { ctx.rotate(t * 7 + (S.id || 0)); rr(ctx, -8, -3.5, 16, 7, 1); fillInk(ctx, '#4A5568', 1.2); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(-2.7, -3.5); ctx.lineTo(-2.7, 3.5); ctx.moveTo(2.7, -3.5); ctx.lineTo(2.7, 3.5); ctx.moveTo(-8, 0); ctx.lineTo(8, 0); ctx.stroke(); }
@@ -1323,6 +1492,8 @@
               var cost = lv * 10 + Math.abs(x + gw / 2 - L.x) * 0.6 + (rectsHit(x, y, gw, gh, keep, null) ? 1000 : 0);
               // a leader across Roo's head is allowed only when nothing better is free
               if (roo && (L.bottom - foot > 3 || Math.abs(ex - lx) > 4) && segIn(lx, foot, ex, L.bottom - 1, rx, rh, 26, 40)) cost += 500;
+              // nor through a block (MASH! and its pips, the NEW: card) when a clear spot exists
+              if (L.bottom - foot > 3 || Math.abs(ex - lx) > 4) for (k = 0; k < keep.length; k++) if (segIn(lx, foot, ex, L.bottom - 1, keep[k].x, keep[k].y, keep[k].w, keep[k].h)) { cost += 300; break; }
               if (cost < bestCost) { bestCost = cost; bx = x; by = y; found = true; }
             }
           }
@@ -1663,6 +1834,11 @@
       if (roo) items.push({ z: roo.z, k: 1, o: roo, n: -1 });
       (snap.pickups || []).forEach(function (p, j) { items.push({ z: p.z, k: 2, o: p, n: 100 + j }); });
       (snap.shots || []).forEach(function (p, j) { items.push({ z: p.z + 0.01, k: 3, o: p, n: 200 + j }); });
+      // a locked Roo: the chain from Vendor Lock to his chest, just in front of whichever of the two is nearer (a monster
+      // in a nearer lane between them still paints over it)
+      var lockF = null;
+      if (roo && roo.act === 'locked' && roo.lock) for (i = 0; i < foes.length; i++) if (foes[i].id === roo.lock.by && foes[i].act !== 'ko') lockF = foes[i];
+      if (lockF) items.push({ z: Math.max(roo.z, lockF.z) + 0.005, k: 4, o: lockF, n: 300 });
       items.sort(function (a, b) { return a.z - b.z || a.n - b.n; });
       var post = [], bossF = null;
       for (i = 0; i < items.length; i++) {
@@ -1674,7 +1850,8 @@
           drawFoe(ctx, o, { sx: sx, sy: sy, t: t, roo: roo, vw: view.w }, post);
         } else if (it.k === 1) drawRoo(ctx, o, o.x - camX, 150 + o.z - (o.y || 0), t, tick);
         else if (it.k === 2) coffee(ctx, o.x - camX, 150 + o.z - (o.y || 0), t);
-        else shot(ctx, o, camX, t);
+        else if (it.k === 4) chainRun(ctx, o, camX, roo.x - camX + (o.x >= roo.x ? 6 : -6), 150 + roo.z - (roo.y || 0) - 30, false);
+        else shot(ctx, o, camX, t, foes);
       }
       ctx.restore();
       if (hi) { if (bk < 1) foreground(ctx, L, camX, view); if (LB) foreground(ctx, LB, camX, view, bk < 1 ? bk : undefined); }
@@ -1726,7 +1903,11 @@
       // Roo's head and shoulders (a name may cover his legs before it climbs far away from its monster)
       if (roo) { var rsy = 150 + roo.z - (roo.y || 0); blocks.push({ x: roo.x - camX - 13, y: rsy - 76, w: 26, h: 40 }); }
       if (fx.newMonster) blocks.push(newMonsterRect(ctx, fx.newMonster, view, (view.portrait ? 4 : 28) + (bossF ? 24 : 0)));
+      // MASH! over a chained Roo: names keep off it as they keep off his head
+      var mashAt = roo && roo.act === 'locked' && snap.phase === 'play' ? mashRect(ctx, roo, roo.x - camX, rsy, view) : null;
+      if (mashAt) blocks.push(mashAt);
       labels(ctx, foes, camX, view, hudBottom + (bossF ? 24 : 0), blocks, roo);
+      if (mashAt) mashPrompt(ctx, roo, roo.x - camX, rsy, t, view, mashAt);
       if (!view.portrait) {
         var hg = ctx.createLinearGradient(0, 0, 0, 30); hg.addColorStop(0, 'rgba(17,17,17,.45)'); hg.addColorStop(1, 'rgba(17,17,17,0)');
         ctx.fillStyle = hg; ctx.fillRect(0, 0, view.w, 30);

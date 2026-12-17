@@ -53,6 +53,11 @@
  * the pause card a tap on QUIT quits and any other tap resumes; on the title and win card a tap is a jab. Window blur
  * ('input-blur') and a hidden tab open the pause card (not on the win card, which returns by itself); 45 s paused
  * with no input returns 'idle' (in arcade steering does not count as input there: only a button, key or tap does).
+ * Chained by Vendor Lock (snap roo.act 'locked'), every jab or kick edge from any of these (keys J / K / X / Y, any pad
+ * face button, the touch JAB / KICK buttons) is a mash: the core counts it and the art draws MASH! and its pips; the
+ * mash events sound through the same rate-limited sfx (chain swish, lock thud, mash pop, escape ting). A second press
+ * in the same frame (two thumbs on JAB and KICK, A and B together) waits for the next step instead of merging into
+ * one edge, so every press fills a pip.
  * DOM hooks (tests): overlay [data-ui=brawl], game canvas canvas.bz-cv, HUD canvas canvas.bz-hud, monitor .bz-mon,
  * legend [data-ui=brawl-legend], controls [data-brawl=esc|jab|kick|dpad|mute] (QUIT pill = esc).
  * state() also reports arcade (bool). */
@@ -63,6 +68,7 @@
   // #arcade: the title never starts the fight by itself (the 45 s idle rule ends it first), a title that someone keeps
   // steering without a button press still ends after ARCADE_TITLE_MAX s, and the win card holds ARCADE_WIN_ARM s
   var ARCADE_TUNE = { titleMaxSec: 1e6, winArmSec: 2 }, ARCADE_TITLE_MAX = 120, PAD_N = 20;
+  var MASH_Q_MAX = 4; // queued same-frame mashes (more than this in one frame is a stuck key, not a player)
   var LEGEND = [['brawl.caps.move', 'brawl.keys.move'], ['brawl.caps.jab', 'brawl.keys.jab'], ['brawl.caps.kick', 'brawl.keys.kick'], ['brawl.caps.quit', 'brawl.keys.quit']];
   var LEGEND_ARCADE = [['brawl.arcade.caps.move', 'brawl.arcade.keys.move'], ['brawl.arcade.caps.fight', 'brawl.arcade.keys.fight'], ['brawl.arcade.caps.pause', 'brawl.arcade.keys.pause']];
   var CSS = [
@@ -579,14 +585,25 @@
         else if (e.kind === 'dash') sound(r, 'swish', { rate: 0.8 });
         break;
       case 'throw': sound(r, 'swish', { rate: 0.8 }); break;
-      case 'telegraph': if (e.foe === 'techDebt') { sound(r, 'tick'); later(r, 8, 'tick'); later(r, 16, 'tick'); } break;
-      case 'land': sound(r, 'thud', e.kind === 'flop' || e.kind === 'whip' ? {} : { volume: 0.4, rate: 1.2 }); break;
+      case 'telegraph':
+        if (e.foe === 'techDebt') { sound(r, 'tick'); later(r, 8, 'tick'); later(r, 16, 'tick'); }
+        else if (e.foe === 'vendorLock' && e.kind === 'cast') { sound(r, 'swish', { volume: 0.5, rate: 0.6 }); later(r, 14, 'swish', { volume: 0.5, rate: 0.6 }); }
+        break;
+      // Vendor Lock: the chain flies (swish), takes hold (thud), each press rattles it (a small pop), the escape rings out
+      case 'chain': sound(r, 'swish', { rate: 0.7 }); break;
+      case 'lock': sound(r, 'thud', { rate: 0.8 }); break;
+      case 'mash': sound(r, 'brawl_pop', { volume: 0.35, rate: 1.3 + 0.08 * (e.n || 0) }); break;
+      case 'unlock': r.mashQ = 0; if (e.how === 'mash') { sound(r, 'ting'); sound(r, 'brawl_hit', { rate: 0.8 }); } break;
+      case 'land':
+        if (e.kind === 'chain' && e.hit) break; // the lock sounds it
+        sound(r, 'thud', e.kind === 'flop' || e.kind === 'whip' || e.kind === 'slam' ? {} : { volume: 0.4, rate: 1.2 });
+        break;
       case 'clear': sound(r, 'ting'); break;
       case 'stageClear': sound(r, 'allclear'); break;
       case 'boss': sound(r, 'tick'); later(r, 10, 'tick'); later(r, 20, 'tick'); break;
       case 'bossPhase': sound(r, 'glass', { volume: 0.5 }); sound(r, 'whoosh'); break;
       case 'assist': case 'sweep': sound(r, 'scan_sweep'); later(r, 96, 'allclear'); break;
-      case 'win': r.winAt = r.steps; sound(r, 'sting_hero'); break;
+      case 'win': r.mashQ = 0; r.winAt = r.steps; sound(r, 'sting_hero'); break;
       default: break;
     }
   }
@@ -606,14 +623,17 @@
     if (action === 'resume') { setPaused(r, false); return true; }
     if (action === 'jab' || action === 'kick') {
       if (r.paused) { if (action === 'jab' || r.arcade) setPaused(r, false); return true; }
+      // chained: a press this frame already has an edge waiting -> queue it as its own mash for a later step
+      if ((r.edge.jab || r.edge.kick) && chained(r)) { r.mashQ = Math.min(MASH_Q_MAX, r.mashQ + 1); return true; }
       r.edge[action] = true;
       return true;
     }
     return false;
   }
+  function chained(r) { return !!(r.snap && r.snap.phase === 'play' && r.snap.roo && r.snap.roo.act === 'locked'); }
   function setPaused(r, on) {
     if (!r || r.done || r.paused === !!on) return;
-    r.paused = !!on; r.pausedIdle = 0; r.edge = { jab: false, kick: false }; r.acc = 0;
+    r.paused = !!on; r.pausedIdle = 0; r.edge = { jab: false, kick: false }; r.acc = 0; r.mashQ = 0;
     sound(r, on ? 'ui_blip' : 'ui_confirm');
     draw(r);
   }
@@ -640,6 +660,8 @@
       if (e[8] && !r.arcade) { JG.input.inject('mute', 'gamepad'); syncMute(); }
       if (jab) press('jab');
       if (kick) press('kick');
+      // chained: A and X (both jabs) in one poll are two mashes, not one
+      if (chained(r)) { var nf = (e[0] ? 1 : 0) + (e[1] ? 1 : 0) + (e[2] ? 1 : 0) + (e[3] ? 1 : 0); for (i = (jab ? 1 : 0) + (kick ? 1 : 0); i < nf; i++) press('jab'); }
       return;
     }
     // the title and the win card: any button in arcade; else Start or a face button (Select still mutes)
@@ -724,6 +746,8 @@
         r.acc -= STEP; n++; r.steps++;
         var m = JG.input.move, edge = r.edge;
         r.edge = { jab: false, kick: false };
+        // a queued mash (a second press in one frame while chained) takes the next step with no edge of its own
+        if (r.mashQ > 0 && !edge.jab && !edge.kick) { r.mashQ--; if (chained(r)) edge = { jab: true, kick: false }; else r.mashQ = 0; }
         var evs = r.core.step({ mx: m.x, mz: -m.y, jab: edge.jab, kick: edge.kick });
         for (var i = 0; i < evs.length; i++) onEvent(r, evs[i]);
         for (var q = r.queue.length - 1; q >= 0; q--) if (r.queue[q].at <= r.steps) { var it = r.queue.splice(q, 1)[0]; sound(r, it.id, it.opts); }
@@ -754,7 +778,7 @@
     if (run) return Promise.resolve('error');
     var scope = w.scope;
     return scope.promise(function (resolve) {
-      var r = run = { w: w, arcade: !!tools.arcade, core: null, art: null, snap: null, paused: false, pausedIdle: 0, acc: 0, edge: { jab: false, kick: false }, lastSfx: {},
+      var r = run = { w: w, arcade: !!tools.arcade, core: null, art: null, snap: null, paused: false, pausedIdle: 0, acc: 0, edge: { jab: false, kick: false }, mashQ: 0, lastSfx: {},
         offs: [], queue: [], voices: 0, steps: 0, ticks: 0, draws: 0, winAt: -1, started: false, done: false, dead: false, failed: false, outcome: null,
         resolve: resolve, view: null, hudView: null, geom: null, layoutKey: '', layoutName: '', tick: null, anim: 'intro', animT: 0, k: 0,
         from: null, film: null, loading: false, loadT: 0, padMove: null, padPrev: {} };

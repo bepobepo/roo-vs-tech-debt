@@ -5,7 +5,8 @@
  * visuals only ever consume events and snapshots. The public interface is FROZEN (INTERFACES.md); additions only.
  *
  *   JG.brawlCore.STEP = 1/60      VIEW = {w: 384, h: 240} logical units (u)      GROUND = {top: 150, zMin: 0, zMax: 70}
- *   ROSTER = {<id>: {id, nameKey, w, h, hp, boss}}   the eleven monster ids of DESIGN.md section 2; nameKey is a JG.text key
+ *   ROSTER = {<id>: {id, nameKey, w, h, hp, boss}}   the eleven monster ids of DESIGN.md section 2, plus Vendor Lock
+ *                                  (vendorLock, added 2026-12-11, last); nameKey is a JG.text key
  *   STAGES = [{n, id, nameKey}]   the four stages, n 1..4
  *   MOVES  = {jab, cross, kick}   Roo's frame data {startup, active, recovery, dmg, reach:[min,max], lane, push, stun, stop}
  *   FOES   = {<id>: {ai, speed, dmg, heavy, tele, score, ...}}   per-monster behaviour numbers (added in Stage 2)
@@ -33,7 +34,21 @@
  *    next?: {id, when (alive count that triggers it), spawns: [...]}}   part b; its delays count from the trigger
  *   assist: false = no JUNE ASSIST on this wave (the tutorial wave 1.1); its sweep at sweepAt x par still applies
  * Events: {type, ...}; the full list with payloads is in the Stage 2 notes (scratchpad brawl/EVENTS.md). Consumers
- * ignore types they do not know. */
+ * ignore types they do not know.
+ *
+ * Vendor Lock (added 2026-12-11; additions only). FOES.vendorLock.ai 'locker': it keeps its distance like a walker,
+ * telegraphs a cast (telegraph kind 'cast', a 'chain' lane zone in front of it) when Roo is in its lane and range, then
+ * throws its chain (a shot of kind 'chain' with `from` = its id; a 'ring' zone where it lands). The chain locks Roo when
+ * its head passes him or it lands on him and he can be locked (not inv, ko, getup, already locked; never in the outro):
+ * Roo's act becomes 'locked' (snapshot roo.lock = {n, need, t, max, by}, null otherwise). He cannot move or attack;
+ * every jab or kick edge is a mash; need mashes free him (Vendor Lock dizzy and exposed for a while), max steps open the
+ * lock by itself, Vendor Lock reels in (foe act 'attack', tele 'reel') and slams him (tele / attack kind 'slam', heavy),
+ * which frees him too, and the lock ends at once when Vendor Lock is hit down, hurt or KO'd. Every release gives Roo a
+ * short grace (inv). Other monsters can still hit a locked Roo (light hits leave him locked, heavy ones knock him free);
+ * Missing Automations does not pull him while he is locked.
+ *   Events added: chain {id, x, z, tx, tz}  lock {id, need, max, x, z}  mash {n, need}
+ *                 unlock {how: 'mash' | 'time' | 'slam' | 'hit' | 'down', id, n}   ('down': another monster knocked
+ *                 Roo down, or a coffee break)   land {kind: 'chain', hit} as other shots */
 (function () {
   'use strict';
   var root = typeof window !== 'undefined' ? window : globalThis;
@@ -45,7 +60,8 @@
     oldFields: mon('oldFields', 40, 44, 40), unusedAuto: mon('unusedAuto', 36, 50, 50), messyReports: mon('messyReports', 46, 46, 60),
     missingAuto: mon('missingAuto', 48, 48, 70), dupRecords: mon('dupRecords', 38, 36, 50), shadowSheets: mon('shadowSheets', 34, 48, 45),
     slowProc: mon('slowProc', 62, 70, 150), redTape: mon('redTape', 40, 52, 80), ghostUsers: mon('ghostUsers', 26, 30, 20),
-    quickFix: mon('quickFix', 18, 16, 15), techDebt: mon('techDebt', 150, 120, 800, true)
+    quickFix: mon('quickFix', 18, 16, 15), techDebt: mon('techDebt', 150, 120, 800, true),
+    vendorLock: mon('vendorLock', 44, 54, 90)
   };
   var STAGES = [{ n: 1, id: 'gate', nameKey: 'brawl.stages.gate' }, { n: 2, id: 'gardens', nameKey: 'brawl.stages.gardens' },
     { n: 3, id: 'falls', nameKey: 'brawl.stages.falls' }, { n: 4, id: 'core', nameKey: 'brawl.stages.core' }];
@@ -70,7 +86,16 @@
     redTape: { ai: 'walker', attack: 'bash', guard: true, speed: 26, dmg: 10, tele: 30, reach: 10, lunge: 30, atk: 10, cool: 70, shieldOff: 150, turn: 24, score: 6 },
     ghostUsers: { ai: 'ghost', speed: 64, dash: 160, dmg: 6, tele: 24, orbit: 70, past: 30, dizzy: 50, cool: 110, score: 2 },
     quickFix: { ai: 'walker', speed: 64, dmg: 5, tele: 12, reach: 6, atk: 10, act: 3, cool: 45, score: 1 },
-    techDebt: { ai: 'boss', dmg: 14, heavy: true, score: 80 }
+    techDebt: { ai: 'boss', dmg: 14, heavy: true, score: 80 },
+    // Vendor Lock: keeps `keep` u off; casts when Roo is within `lane` u of its depth and castMin..castMax u in front;
+    // the chain flies `flight` steps (hits within `ring`); a lock opens after `mash` presses or lockMax steps; it reels in
+    // at `reel` u/s and slams (slamTele steps of wind-up, never before slamAfter steps of the lock, so even a short throw
+    // leaves about 1.5 s to mash; it lands on step slamAct of atk); dizzy = the exposed window after a
+    // mash escape, which first yanks it in (yankSpeed u/s for up to yankT steps) to `yank` u past touching Roo; grace =
+    // Roo's inv after any release
+    vendorLock: { ai: 'locker', speed: 32, keep: 84, lane: 14, castMin: 40, castMax: 120, tele: 36, flight: 18, ring: 8, recover: 24,
+      mash: 6, lockMax: 150, reel: 48, slamAfter: 66, slamTele: 18, slamAct: 4, atk: 16, dmg: 12, heavy: true, dizzy: 72, yank: 14, yankT: 20, yankSpeed: 240,
+      grace: 30, cool: 150, score: 7 }
   };
 
   // The level script (DESIGN.md section 3). z omitted = a seeded lane.
@@ -86,7 +111,10 @@
       { id: '2.3', par: 20, spawns: [sp('redTape', 'R', 35, 0), sp('shadowSheets', 'R', 10, 90), sp('shadowSheets', 'R', 60, 180)],
         next: { id: '2.3b', when: 1, spawns: [sp('ghostUsers', 'top', null, 0), sp('ghostUsers', 'top', null, 10), sp('ghostUsers', 'top', null, 20)] } }] },
     { tokens: 2, dmg: 1, waves: [
-      { id: '3.1', par: 16, coffee: 270, spawns: [sp('unusedAuto', 'L', 18, 0), sp('unusedAuto', 'R', 52, 0), sp('missingAuto', 'top', null, 120)] },
+      // 3.1: par 16 -> 20 with Vendor Lock's part b (its clock runs from the wave start): at 16 a slower player met it at
+      // or after the assist and June swept it in 18 of 20 slow-bot runs; at 20 Roo KOs it in most of them
+      { id: '3.1', par: 20, coffee: 270, spawns: [sp('unusedAuto', 'L', 18, 0), sp('unusedAuto', 'R', 52, 0), sp('missingAuto', 'top', null, 120)],
+        next: { id: '3.1b', when: 1, spawns: [sp('vendorLock', 'R', 35, 0)] } },
       { id: '3.2', par: 28, spawns: [sp('slowProc', 'R', 35, 0), sp('dupRecords', 'L', null, 60), sp('dupRecords', 'R', null, 240)] },
       { id: '3.3', par: 22, spawns: [sp('messyReports', 'R', 20, 0), sp('messyReports', 'L', 50, 200)],
         next: { id: '3.3b', when: 1, spawns: [sp('missingAuto', 'top', null, 0), sp('ghostUsers', 'top', null, 30), sp('ghostUsers', 'top', null, 40), sp('ghostUsers', 'top', null, 50)] } }] },
@@ -152,7 +180,7 @@
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
-  var ACT_OUT = { roll: 'attack', dash: 'attack', pull: 'attack' };
+  var ACT_OUT = { roll: 'attack', dash: 'attack', pull: 'attack', reel: 'attack' };
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function r3(v) { return Math.round(v * 1000) / 1000; }
   function num(v) { v = +v; return isFinite(v) ? v : 0; }
@@ -176,7 +204,7 @@
       tick: 0, g: 0, phase: 'title', stage: 0, wave: null, camX: 0,
       flow: 'title', flowT: 0, waveIdx: -1, W: null, nextLock: 0, bossStarted: false, catchup: false, swept: false,
       roo: { x: 70, z: 40, y: 0, face: 1, hp: T.rooHp, hpMax: T.rooHp, act: 'idle', actT: 0, inv: 0, combo: 0, lastHit: -999,
-        hitIds: {}, landed: false, koFor: 0, brk: false, slow: false, pulled: false, auto: false },
+        hitIds: {}, landed: false, koFor: 0, brk: false, slow: false, pulled: false, auto: false, lock: null },
       foes: [], pickups: [], shots: [], tokens: [],
       fx: { shake: 0, hitstop: 0, banner: null, hint: null, hintT: 0, go: false, newMonster: null, newT: 0, zones: [], sweep: 0, slowmo: 0, words: [] },
       newQueue: [], seen: {}, hours: 0, breaks: 0, stageBreaks: 0, monsters: 0, chain: 0, chainT: -999, lastHitId: 0,
@@ -197,7 +225,7 @@
       s.stage = n; s.wave = null; s.waveIdx = -1; s.W = null; s.stageBreaks = 0;
       s.camX = 0; s.foes = []; s.shots = []; s.pickups = [];
       var R = s.roo;
-      R.x = 70; R.z = 40; R.face = 1; R.hp = R.hpMax; R.act = 'idle'; R.actT = 0; R.combo = 0;
+      R.x = 70; R.z = 40; R.face = 1; R.hp = R.hpMax; R.act = 'idle'; R.actT = 0; R.combo = 0; R.lock = null;
       setTokens(stageDef().tokens || 2);
       s.bossOnly = !!bossOnly;
       if (bossOnly) { s.camX = stageDef().waves.length * T.arenaGap; R.x = s.camX + 70; }
@@ -225,7 +253,7 @@
       var secs = Math.round(s.g / 60);
       s.win = { kind: kind, title: kind === 'win' ? 'win' : 'assist', hours: s.hours, monsters: s.monsters, breaks: s.breaks, time: secs,
         rank: s.hours > T.rank3At ? 3 : s.hours >= T.rank2At ? 2 : 1, t: 0 };
-      var R = s.roo; R.act = 'victory'; R.actT = 0; R.inv = 0;
+      var R = s.roo; R.act = 'victory'; R.actT = 0; R.inv = 0; R.lock = null;
       emit('win', { title: s.win.title, kind: kind });
     }
     function end(result) {
@@ -273,7 +301,7 @@
           var h = null;
           for (var i = 0; i < s.foes.length; i++) if (s.foes[i].id === tk.holder) h = s.foes[i];
           if (!h || h.act === 'ko' || !h.token) { if (h) h.token = false; tk.holder = 0; tk.cool = T.tokenCool; }
-          else if (++h.tokenT > T.tokenHoldMax && h.act !== 'tele' && h.act !== 'attack' && h.act !== 'roll' && h.act !== 'pull' && h.act !== 'dash') { release(h); h.cool = 40; }
+          else if (++h.tokenT > T.tokenHoldMax && h.act !== 'tele' && h.act !== 'attack' && h.act !== 'roll' && h.act !== 'pull' && h.act !== 'dash' && h.act !== 'reel') { release(h); h.cool = 40; }
         }
       });
       if (R.act === 'ko' || R.act === 'getup') return;
@@ -443,6 +471,12 @@
       var from = f ? sgn(R.x - f.x) || -R.face : -R.face;
       emit('hurt', { dmg: d, heavy: !!heavy, hp: R.hp, foe: f ? f.type : null, id: f ? f.id : 0, x: r3(R.x), z: r3(R.z) });
       s.chain = 0;
+      if (R.lock) {
+        // locked: a light hit leaves him chained (no stagger or push; the usual inv blink); a heavy one or a coffee break
+        // knocks him free (Vendor Lock's own slam is how 'slam')
+        if (!heavy && R.hp > 0) { R.inv = T.hurtInv; return true; }
+        unlock(f && f.id === R.lock.by ? 'slam' : 'down');
+      }
       if (R.hp <= 0) {
         // no game over: Roo takes a knee for a coffee break and carries on at full health
         R.act = 'ko'; R.actT = 0; R.koFor = T.breakTicks; R.brk = true; R.inv = T.breakInv; R.combo = 0;
@@ -496,6 +530,14 @@
         return;
       }
       if (R.act === 'getup') { if (++R.actT >= T.getupTicks) { R.act = 'idle'; R.actT = 0; } return; }
+      if (R.act === 'locked') {
+        // chained: no walking, no swings (the presses are mashes, counted in step()); the lock opens by itself at max
+        R.actT++;
+        if (!R.lock || s.flow === 'outro') unlock('time');
+        else if (++R.lock.t >= R.lock.max) unlock('time');
+        clampRoo();
+        return;
+      }
       if (s.flow === 'outro') { if (R.act !== 'victory') { R.act = 'victory'; R.actT = 0; } else R.actT++; return; }
       var mx = clamp(num(inp.mx), -1, 1), mz = clamp(num(inp.mz), -1, 1);
       // GO with no progress for TUNE.goAutoSec: Roo walks right by himself until the next arena locks
@@ -538,7 +580,7 @@
       // Missing Automations' pull drags Roo toward its core
       var R = s.roo;
       R.pulled = false;
-      if (R.act === 'ko' || R.act === 'getup') return;
+      if (R.act === 'ko' || R.act === 'getup' || R.act === 'locked') return; // chained in place: no pull into a zap
       s.foes.forEach(function (f) {
         if (f.act !== 'pull') return;
         var P = FOES[f.type], dx = f.x - R.x, dz = f.z - R.z, d = Math.hypot(dx, dz);
@@ -759,6 +801,123 @@
       if (f.token && !f.cool && rooAble()) startTele(f, 'shiver', P);
     }
 
+    // ---------------------------------------------------------------- Vendor Lock and the lock
+    function foeById(id) { for (var i = 0; i < s.foes.length; i++) if (s.foes[i].id === id) return s.foes[i]; return null; }
+    // can the chain take hold of Roo now (one lock at a time; never through inv, a knee or the outro)
+    function canLock() {
+      var R = s.roo;
+      return !R.lock && R.inv <= 0 && R.act !== 'ko' && R.act !== 'getup' && R.act !== 'locked' && R.act !== 'victory' && s.phase === 'play' &&
+        (s.flow === 'fight' || s.flow === 'boss');
+    }
+    function lockRoo(f) {
+      var R = s.roo, P = FOES[f.type];
+      R.act = 'locked'; R.actT = 0; R.combo = 0; R.hitIds = {}; R.landed = false;
+      R.lock = { n: 0, need: P.mash, t: 0, max: P.lockMax, by: f.id };
+      s.buf.jab = -99; s.buf.kick = -99;
+      f.act = 'reel'; f.actT = 0; f.teleKind = 'reel'; f.done = 0;
+      s.fx.shake = Math.max(s.fx.shake, 2);
+      emit('lock', { id: f.id, need: P.mash, max: P.lockMax, x: r3(R.x), z: r3(R.z) });
+    }
+    // a jab or kick edge while locked
+    function mash() {
+      var L = s.roo.lock;
+      if (!L) return;
+      L.n++;
+      emit('mash', { n: L.n, need: L.need });
+      if (L.n >= L.need) unlock('mash');
+    }
+    // how: 'mash' (Vendor Lock dizzy and exposed), 'time', 'slam', 'hit' (Vendor Lock hit down, hurt or gone), 'down'
+    function unlock(how) {
+      var R = s.roo, L = R.lock;
+      if (!L) { if (R.act === 'locked') { R.act = 'idle'; R.actT = 0; } return; }
+      var f = foeById(L.by), P = FOES.vendorLock;
+      R.lock = null;
+      if (R.act === 'locked') { R.act = 'idle'; R.actT = 0; }
+      R.inv = Math.max(R.inv, P.grace);
+      s.buf.jab = -99; s.buf.kick = -99; // presses made while chained never swing after the release
+      if (f && f.act !== 'ko' && f.act !== 'down' && f.act !== 'hurt') {
+        if (how === 'mash') {
+          // Roo yanks the broken chain: Vendor Lock stumbles in to just past jab range, dizzy and exposed
+          f.act = 'dizzy'; f.actT = 0; f.teleKind = null; f.exposed = true; f.dazeT = P.dizzy; release(f); f.cool = P.cool;
+          var side = f.x >= R.x ? 1 : -1;
+          f.yankX = clamp(R.x + side * (hw(f) + T.rooHalf + P.yank), s.camX + edge(f, 14), s.camX + VIEW.w - edge(f, 14)); f.yankZ = R.z;
+          emit('dizzy', { id: f.id, foe: f.type });
+        } else if (how !== 'slam') endAttack(f, P); // the slam plays out its own landing
+      }
+      // whatever opened the lock, the next cast waits a full cooldown (a 'hit' release leaves it hurt or down, where
+      // endAttack never runs; without this it could cast again as soon as Roo's grace ran out)
+      if (f && f.act !== 'ko') f.cool = Math.max(f.cool || 0, P.cool);
+      emit('unlock', { how: how, id: L.by, n: L.n });
+    }
+    // the lock ends at once when its Vendor Lock is no longer standing
+    function lockCheck() {
+      var L = s.roo.lock;
+      if (!L) return;
+      var f = foeById(L.by);
+      if (!f || f.act === 'ko' || f.act === 'down' || f.act === 'hurt') unlock('hit');
+    }
+    function lockerAI(f, P) {
+      var R = s.roo, dx = R.x - f.x, adx = Math.abs(dx), dz = R.z - f.z, mine = !!(R.lock && R.lock.by === f.id);
+      if (f.act === 'tele') {
+        if (f.teleKind === 'slam') {
+          if (!mine) { endAttack(f, P); return; }
+          if (f.actT >= f.teleFor) { startAct(f, 'attack', 'slam'); f.teleKind = 'slam'; }
+          return;
+        }
+        if (f.actT >= f.teleFor) {
+          // the throw: straight along its lane, to where Roo is (held inside the lane and the range), so stepping out of
+          // the lane or out of range during the tell makes it miss
+          startAct(f, 'attack', 'chain'); f.teleKind = 'chain';
+          var ax = clamp(dx * f.face, 20, P.castMax + 10);
+          var p = { id: s.nextId++, kind: 'chain', x: f.x + f.face * 12, z: f.z, y: 30, sx: f.x + f.face * 12, sz: f.z, sy: 30,
+            tx: clamp(f.x + f.face * ax, s.camX + 8, s.camX + VIEW.w - 8), tz: clamp(clamp(R.z, f.z - P.lane, f.z + P.lane), 4, 66), t: 0, dur: P.flight, ring: P.ring, dmg: 0, from: f.id };
+          s.shots.push(p);
+          emit('chain', { id: f.id, x: r3(p.sx), z: r3(p.sz), tx: r3(p.tx), tz: r3(p.tz) });
+        }
+        return;
+      }
+      if (f.act === 'attack' && f.teleKind === 'chain') {
+        // waiting for the chain; a miss reels it back in (recover steps) and rests
+        var out = false;
+        for (var i = 0; i < s.shots.length; i++) if (s.shots[i].from === f.id && s.shots[i].kind === 'chain') out = true;
+        if (!out && f.actT >= P.flight + P.recover) endAttack(f, P);
+        return;
+      }
+      if (f.act === 'attack' && f.teleKind === 'slam') {
+        if (f.actT === P.slamAct) {
+          s.fx.shake = Math.max(s.fx.shake, 3);
+          if (mine) { if (!hurtRoo(P.dmg, true, f) && R.lock) unlock('slam'); }
+          emit('land', { kind: 'slam', x: r3(f.x + f.face * 14), z: r3(f.z), hit: mine, id: f.id });
+        }
+        if (f.actT >= P.atk) endAttack(f, P);
+        return;
+      }
+      if (f.act === 'reel') {
+        // walks the chain in up to Roo, then winds up the slam (Roo can still mash out of it)
+        if (!mine) { endAttack(f, P); return; }
+        f.face = dx >= 0 ? 1 : -1;
+        var gx = R.x - f.face * (hw(f) + T.rooHalf + 2);
+        if (!moveTo(f, gx, R.z, P.reel) && R.lock.t >= P.slamAfter) {
+          f.act = 'tele'; f.actT = 0; f.teleKind = 'slam'; f.teleFor = Math.max(6, Math.round(P.slamTele * T.teleScale));
+          emit('telegraph', { id: f.id, foe: f.type, kind: 'slam' });
+        }
+        return;
+      }
+      if (f.act === 'dizzy') {
+        if (f.yankX !== null && f.yankX !== undefined) { if (f.actT > P.yankT || !moveTo(f, f.yankX, f.yankZ, P.yankSpeed)) f.yankX = null; }
+        if (!(f.dazeT > 0)) { f.act = 'walk'; f.actT = 0; f.yankX = null; }
+        return;
+      }
+      if (f.cool > 0) f.cool--;
+      faceRoo(f);
+      var spot;
+      if (f.token && rooAble()) {
+        spot = { x: sideX(f, P.keep), z: R.z };
+        if (!f.cool && canLock() && Math.abs(dz) <= P.lane && adx >= P.castMin && adx <= P.castMax) { startTele(f, 'cast', P); return; }
+      } else spot = holdSpot(f, 110);
+      f.act = moveTo(f, spot.x, spot.z, P.speed) ? 'walk' : 'idle';
+    }
+
     // ---------------------------------------------------------------- the boss
     function bossFoe() { for (var i = 0; i < s.foes.length; i++) if (FOES[s.foes[i].type].ai === 'boss') return s.foes[i]; return null; }
     function bossPhaseCheck(b) {
@@ -851,6 +1010,8 @@
       f.actT++;
       if (f.act === 'ko') return P.ai === 'boss' || f.actT < T.koTicks;
       if (f.shieldT > 0 && --f.shieldT === 0 && P.guard) { f.shield = true; emit('shieldUp', { id: f.id }); }
+      // Vendor Lock's daze after a mash escape: exposed (double damage) for the whole window, hits and all
+      if (f.dazeT > 0) { f.dazeT--; f.exposed = f.dazeT > 0; }
       if (P.ai === 'boss') { bossAI(f); return true; }
       if (f.act === 'down') {
         var L = T.launchTicks;
@@ -870,7 +1031,8 @@
       }
       if (f.act === 'hurt') {
         if (f.hop) f.y = (f.y0 || 0) + T.crossHop * Math.max(0, Math.sin(Math.PI * Math.min(1, f.actT / 12)));
-        if (f.actT >= f.stun) { f.act = 'walk'; f.actT = 0; f.y = f.y0 || 0; f.hop = 0; }
+        // (a dazed Vendor Lock staggers back into its daze: the reward window survives the hits it pays for)
+        if (f.actT >= f.stun) { f.act = f.dazeT > 0 ? 'dizzy' : 'walk'; f.actT = 0; f.y = f.y0 || 0; f.hop = 0; }
         arena(f, 12);
         return true;
       }
@@ -888,6 +1050,7 @@
         case 'thrower': throwerAI(f, P); break;
         case 'tank': tankAI(f, P); break;
         case 'ghost': ghostAI(f, P); break;
+        case 'locker': lockerAI(f, P); break;
       }
       arena(f, f.act === 'roll' || f.act === 'dash' ? 8 : 14);
       return true;
@@ -958,12 +1121,29 @@
         p.t++;
         var q = Math.min(1, p.t / p.dur);
         p.x = p.sx + (p.tx - p.sx) * q; p.z = p.sz + (p.tz - p.sz) * q;
+        if (p.kind === 'chain') return chainTick(p, q);
         p.y = p.sy * (1 - q) + 4 * 36 * q * (1 - q);
         if (p.t < p.dur) return true;
         var hit = Math.abs(R.x - p.tx) <= p.ring + T.rooHalf && Math.abs(R.z - p.tz) <= p.ring * 0.8 && hurtRoo(p.dmg, false, null);
         emit('land', { kind: p.kind, x: r3(p.tx), z: r3(p.tz), hit: !!hit, id: p.id });
         return false;
       });
+    }
+    // Vendor Lock's chain: a low, flat throw; it takes hold when its head passes Roo or lands on him (and only while
+    // its owner is still throwing it: hit out of the throw, the chain drops)
+    function chainTick(p, q) {
+      var R = s.roo, f = foeById(p.from);
+      p.y = p.sy * (1 - q) + 22 * q + 4 * 6 * q * (1 - q);
+      var live = f && f.act === 'attack' && f.teleKind === 'chain';
+      var near = Math.abs(R.x - p.x) <= T.rooHalf + 6 && Math.abs(R.z - p.z) <= p.ring * 0.8;
+      var landed = p.t >= p.dur, onIt = landed && Math.abs(R.x - p.tx) <= p.ring + T.rooHalf && Math.abs(R.z - p.tz) <= p.ring * 0.8;
+      if (live && (near || onIt) && canLock()) {
+        lockRoo(f);
+        emit('land', { kind: 'chain', x: r3(p.x), z: r3(p.z), hit: true, id: p.id });
+        return false;
+      }
+      if (!live || landed) { emit('land', { kind: 'chain', x: r3(p.x), z: r3(p.z), hit: false, id: p.id }); return false; }
+      return true;
     }
     function dropCoffee(x, z, why) {
       var p = { id: s.nextId++, kind: 'coffee', x: clamp(x, s.camX + 24, s.camX + 360), z: clamp(z, 8, 62), y: 0 };
@@ -993,6 +1173,13 @@
           Z.push({ kind: 'roll', x: r3((x0 + x1) / 2), z: r3(f.z), w: r3(Math.max(0, x1 - x0)), d: 24, t: f.act === 'roll' ? 0 : left, id: f.id });
         } else if (f.type === 'slowProc' && (f.act === 'tele' || (f.act === 'attack' && f.actT <= 5))) {
           Z.push({ kind: 'slam', x: r3(f.x), z: r3(f.z), w: P.r * 2, d: P.r * 2, t: f.act === 'attack' ? Math.max(0, 5 - f.actT) : left + 5, id: f.id });
+        } else if (P.ai === 'locker' && f.act === 'tele' && f.teleKind === 'cast') {
+          // the chain's lane: from its hand out to its range, as deep as the chain can still catch Roo
+          var cx0 = f.x + f.face * 12, cx1 = f.x + f.face * (P.castMax + 10 + P.ring);
+          var lo = Math.max(Math.min(cx0, cx1), s.camX), hi = Math.min(Math.max(cx0, cx1), s.camX + VIEW.w);
+          Z.push({ kind: 'chain', x: r3((lo + hi) / 2), z: r3(f.z), w: r3(Math.max(0, hi - lo)), d: r3(2 * (P.lane + P.ring * 0.8)), t: left, id: f.id });
+        } else if (P.ai === 'locker' && f.teleKind === 'slam' && (f.act === 'tele' || (f.act === 'attack' && f.actT <= P.slamAct))) {
+          Z.push({ kind: 'slam', x: r3(f.x + f.face * 14), z: r3(f.z), w: 36, d: 20, t: f.act === 'attack' ? Math.max(0, P.slamAct - f.actT) : left + P.slamAct, id: f.id });
         } else if (P.ai === 'boss' && (f.act === 'tele' || (f.act === 'attack' && f.teleKind === 'whip')) && f.lanes) {
           f.lanes.forEach(function (l) {
             var wx = f.x - T.bossFront - s.camX;
@@ -1010,6 +1197,7 @@
       s.foes.forEach(function (f) { if (f.act !== 'ko' && FOES[f.type].ai !== 'boss') koFoe(f, by); });
       if (s.W) s.W.pending = [], s.W.partB = null;
       s.shots = [];
+      lockCheck(); // a swept Vendor Lock lets go on the same step (the 7:00 catch-up sweeps after the step's lockCheck)
     }
     function stageClear(quiet) {
       var bonus = s.stageBreaks === 0 ? T.stageBonus : 0;
@@ -1182,6 +1370,8 @@
       s.g++;
       if (jab) s.buf.jab = s.tick;
       if (kick) s.buf.kick = s.tick;
+      // a press while chained is a mash (counted here, before a hit-stop could swallow it)
+      if ((jab || kick) && s.roo.act === 'locked') mash();
       if (s.g >= capTicks || s.tick >= sec(T.runMaxSec - T.winMinSec)) {
         // the cap: "JUNE STEPS IN" clears everything (boss included) and the win card shows the assisted title
         s.foes.forEach(function (f) { if (f.act !== 'ko') { f.act = 'ko'; f.actT = 0; f.token = false; scoreKo(f, 'june'); } });
@@ -1211,6 +1401,7 @@
       shotsTick();
       pickupsTick();
       bounding();
+      lockCheck();
       flowTick();
       if (s.phase === 'play') { clampRoo(); buildZones(); }
       return ev;
@@ -1222,7 +1413,7 @@
         t: r3(s.tick / 60), g: r3(s.g / 60), tick: s.tick, phase: s.phase, stage: s.stage,
         stageKey: s.stage ? STAGES[s.stage - 1].nameKey : null, wave: s.wave, camX: r3(s.camX), flow: s.flow,
         roo: { x: r3(R.x), z: r3(R.z), y: r3(R.y), face: R.face, hp: R.hp, hpMax: R.hpMax, act: R.act, actT: R.actT, inv: R.inv, combo: R.combo,
-          slow: R.slow, pulled: R.pulled, auto: !!R.auto },
+          slow: R.slow, pulled: R.pulled, auto: !!R.auto, lock: R.lock ? { n: R.lock.n, need: R.lock.need, t: R.lock.t, max: R.lock.max, by: R.lock.by } : null },
         foes: s.foes.map(function (f) {
           // the brains' own acts (roll, dash, pull) are drawn as 'attack'; `tele` names the telegraph or attack kind
           return { id: f.id, type: f.type, x: r3(f.x), z: r3(f.z), y: r3(f.y), hp: f.hp, hpMax: f.hpMax, act: ACT_OUT[f.act] || f.act, actT: f.actT,
@@ -1231,7 +1422,11 @@
             lastHit: f.id === s.lastHitId, word: f.word === undefined ? null : f.word, block: f.block || 0, enter: !!f.enter, phase: f.phase || 0 };
         }),
         pickups: s.pickups.map(function (p) { return { id: p.id, kind: p.kind, x: r3(p.x), z: r3(p.z), y: r3(p.y) }; }),
-        shots: s.shots.map(function (p) { return { id: p.id, kind: p.kind, x: r3(p.x), z: r3(p.z), y: r3(p.y), tx: r3(p.tx), tz: r3(p.tz), t: p.t, dur: p.dur }; }),
+        shots: s.shots.map(function (p) {
+          var o = { id: p.id, kind: p.kind, x: r3(p.x), z: r3(p.z), y: r3(p.y), tx: r3(p.tx), tz: r3(p.tz), t: p.t, dur: p.dur };
+          if (p.kind === 'chain') o.from = p.from; // Vendor Lock's chain: drawn from its owner's hand to the head
+          return o;
+        }),
         fx: { shake: r3(s.fx.shake), hitstop: s.fx.hitstop, banner: s.fx.banner ? copy(s.fx.banner) : null, hint: s.fx.hint,
           go: s.fx.go, newMonster: s.fx.newMonster, zones: copy(s.fx.zones), sweep: s.fx.sweep, slowmo: s.fx.slowmo,
           words: s.fx.words.map(function (w) { return { word: w.word, x: r3(w.x), z: r3(w.z), y: r3(w.y), t: w.t, big: w.big, id: w.id }; }),
